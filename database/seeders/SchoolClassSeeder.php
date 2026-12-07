@@ -9,51 +9,66 @@ class SchoolClassSeeder extends Seeder
 {
     public function run(): void
     {
-        $cntt = DB::table('departments')
-            ->where('department_code', 'CNTT')
-            ->first();
-
-        $qtkd = DB::table('departments')
-            ->where('department_code', 'QTKD')
-            ->first();
-
-        $gv001 = DB::table('teachers')
-            ->where('teacher_code', 'GV001')
-            ->first();
-
-        $gv002 = DB::table('teachers')
-            ->where('teacher_code', 'GV002')
-            ->first();
-
-        if (!$cntt || !$qtkd || !$gv001 || !$gv002) {
-            throw new \Exception('Không tìm thấy khoa hoặc giảng viên. Hãy kiểm tra Seeder trước.');
-        }
-
-        $classes = [
-            [
-                'department_id' => $cntt->id,
-                'teacher_id' => $gv001->id,
-                'class_code' => 'CNTT01',
-                'class_name' => 'Công nghệ thông tin 01',
-                'school_year' => '2026-2027',
-            ],
-            [
-                'department_id' => $qtkd->id,
-                'teacher_id' => $gv002->id,
-                'class_code' => 'QTKD01',
-                'class_name' => 'Quản trị kinh doanh 01',
-                'school_year' => '2026-2027',
-            ],
+        $majorCodes = [
+            'CNTT',
+            'ATTT',
+            'HTTT',
+            'TMĐT',
+            'QTKD',
         ];
 
-        foreach ($classes as $class) {
-            DB::table('school_classes')->updateOrInsert(
-                ['class_code' => $class['class_code']],
-                array_merge($class, [
-                    'updated_at' => now(),
-                    'created_at' => now(),
-                ])
-            );
+        foreach ($majorCodes as $majorCode) {
+
+            // Tìm ngành
+            $major = DB::table('majors')
+                ->where('major_code', $majorCode)
+                ->first();
+
+            if (!$major) {
+                throw new \Exception(
+                    "Không tìm thấy ngành {$majorCode}. Hãy chạy MajorSeeder trước."
+                );
+            }
+
+            // Lấy giảng viên thuộc khoa của ngành
+            $teachers = DB::table('teachers')
+                ->where('department_id', $major->department_id)
+                ->orderBy('teacher_code')
+                ->get();
+
+            if ($teachers->isEmpty()) {
+                throw new \Exception(
+                    "Khoa của ngành {$majorCode} chưa có giảng viên."
+                );
+            }
+
+            // Tạo 3 lớp cho mỗi ngành
+            for ($i = 1; $i <= 3; $i++) {
+
+                $number = str_pad($i, 2, '0', STR_PAD_LEFT);
+
+                $classCode = $majorCode . $number;
+
+                // Phân công giảng viên chủ nhiệm luân phiên
+                $teacher = $teachers[($i - 1) % $teachers->count()];
+
+                $class = [
+                    'department_id' => $major->department_id,
+                    'major_id' => $major->id,
+                    'teacher_id' => $teacher->id,
+                    'class_code' => $classCode,
+                    'class_name' => $major->major_name . ' ' . $number,
+                    'school_year' => '2026-2027',
+                ];
+
+                DB::table('school_classes')->updateOrInsert(
+                    ['class_code' => $classCode],
+                    array_merge($class, [
+                        'updated_at' => now(),
+                        'created_at' => now(),
+                    ])
+                );
+            }
         }
     }
 }

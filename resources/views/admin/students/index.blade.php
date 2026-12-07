@@ -1,38 +1,112 @@
 @extends('admin.layouts.app')
 
-@section('title', 'Quản lý Sinh viên')
+@section('title', 'Quản lý sinh viên')
 @section('page-title', 'QUẢN LÝ SINH VIÊN')
 
 @section('content')
-<div class="card border-0 shadow-sm">
-    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-        <h6 class="mb-0 fw-bold">DANH SÁCH SINH VIÊN</h6>
-        <a href="#" class="btn btn-primary btn-sm">+ Thêm sinh viên</a>
+<div class="container-fluid">
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="mb-0">Danh sách sinh viên</h5>
+        <a href="{{ url('/admin/students/create') }}" class="btn btn-primary btn-sm">
+        <i class="bi bi-plus-circle"></i> Thêm sinh viên
+        </a>
     </div>
-    <div class="card-body">
-        <table class="table table-bordered table-hover align-middle mb-0">
-            <thead class="table-light">
-                <tr>
-                    <th>Mã SV</th>
-                    <th>Họ và tên</th>
-                    <th>Lớp</th>
-                    <th>Email</th>
-                    <th width="140" class="text-center">Thao tác</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td>SV001</td>
-                    <td>Nguyễn Văn An</td>
-                    <td>CNTT01</td>
-                    <td>an.nv@example.com</td>
-                    <td class="text-center">
-                        <button class="btn btn-warning btn-sm">Sửa</button>
-                        <button class="btn btn-danger btn-sm">Xóa</button>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
+
+    <div class="card">
+        <div class="card-body">
+
+            {{-- Tìm kiếm --}}
+            <form action="{{ url('/admin/students') }}" method="GET" class="row g-2 mb-3">
+                <div class="col-md-5">
+                    <input
+                        type="text"
+                        name="keyword"
+                        class="form-control"
+                        placeholder="Nhập mã SV, họ tên, email hoặc lớp..."
+                        value="{{ $keyword }}"
+                    >
+                </div>
+
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-primary w-100">
+                        Tìm kiếm
+                    </button>
+                </div>
+
+                <div class="col-md-2">
+                    <a href="{{ url('/admin/students') }}" class="btn btn-secondary w-100">
+                        Làm mới
+                    </a>
+                </div>
+            </form>
+
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>STT</th>
+                            <th>Mã SV</th>
+                            <th>Họ và tên</th>
+                            <th>Lớp</th>
+                            <th>Ngành</th>
+                            <th>Email</th>
+                            <th class="text-center">Thao tác</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @forelse($students as $student)
+                            <tr>
+                                <td>{{ $students->firstItem() + $loop->index }}</td>
+                                <td>{{ $student->student_code }}</td>
+                                <td>{{ $student->user->name ?? 'Chưa có' }}</td>
+                                <td>{{ $student->schoolClass->class_code ?? 'Chưa có' }}</td>
+                                <td>{{ $student->schoolClass->major->major_name ?? 'Chưa có' }}</td>
+                                <td>{{ $student->user->email ?? 'Chưa có' }}</td>
+                                <td>
+                                    <a href="{{ url('/admin/students/' . $student->id . '/edit') }}"
+                                        class="btn btn-warning btn-sm">
+                                    <i class="bi bi-pencil-square"></i> Sửa
+                                    </a>
+
+                                    <form action="{{ url('/admin/students/' . $student->id) }}"
+      method="POST"
+      class="d-inline"
+      onsubmit="return confirm('Bạn có chắc chắn muốn xóa sinh viên này không?')">
+    @csrf
+    @method('DELETE')
+
+    <button type="submit" class="btn btn-danger btn-sm">
+        <i class="bi bi-trash"></i> Xóa
+    </button>
+</form>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="7" class="text-center text-muted">
+                                    Không tìm thấy sinh viên nào.
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+
+            {{-- Phân trang --}}
+            <div class="d-flex justify-content-between align-items-center mt-3">
+                <div>
+                    Hiển thị {{ $students->firstItem() ?? 0 }}
+                    - {{ $students->lastItem() ?? 0 }}
+                    trên tổng {{ $students->total() }} sinh viên
+                </div>
+
+                {{ $students->links() }}
+            </div>
+
+        </div>
     </div>
+
 </div>
 @endsection

@@ -24,4 +24,10 @@ class Department extends Model
     {
         return $this->hasMany(SchoolClass::class);
     }
+
+    // Một khoa có nhiều ngành học
+    public function majors(): HasMany
+    {
+        return $this->hasMany(Major::class);
+    }
 }

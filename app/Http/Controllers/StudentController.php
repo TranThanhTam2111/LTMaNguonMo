@@ -1,0 +1,190 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Student;
+use App\Models\User;
+use App\Models\Role;
+use App\Models\SchoolClass;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+class StudentController extends Controller
+{
+    // Hiển thị danh sách sinh viên
+    public function index(Request $request)
+    {
+        $keyword = $request->input('keyword');
+
+        $students = Student::with([
+            'user',
+            'schoolClass.major',
+        ])
+        ->when($keyword, function ($query) use ($keyword) {
+            $query->where(function ($q) use ($keyword) {
+                $q->where('student_code', 'like', "%{$keyword}%")
+                    ->orWhereHas('user', function ($userQuery) use ($keyword) {
+                        $userQuery->where('name', 'like', "%{$keyword}%")
+                            ->orWhere('email', 'like', "%{$keyword}%");
+                    })
+                    ->orWhereHas('schoolClass', function ($classQuery) use ($keyword) {
+                        $classQuery->where('class_code', 'like', "%{$keyword}%")
+                            ->orWhere('class_name', 'like', "%{$keyword}%");
+                    });
+            });
+        })
+        ->orderBy('id', 'desc')
+        ->paginate(15)
+        ->withQueryString();
+
+        return view('admin.students.index', compact('students', 'keyword'));
+    }
+
+    // Hiển thị form thêm sinh viên
+    public function create()
+    {
+        $classes = SchoolClass::with('major')
+            ->orderBy('class_code')
+            ->get();
+
+        return view('admin.students.create', compact('classes'));
+    }
+
+    // Lưu sinh viên mới
+    public function store(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|max:255|unique:users,email',
+            'password' => 'required|string|min:8',
+            'student_code' => 'required|string|max:20|unique:students,student_code',
+            'class_id' => 'required|exists:school_classes,id',
+            'phone' => 'nullable|string|max:15',
+            'gender' => 'nullable|in:Nam,Nữ,Khác',
+            'date_of_birth' => 'nullable|date|before_or_equal:today',
+            'address' => 'nullable|string|max:255',
+        ], [
+            'name.required' => 'Vui lòng nhập họ và tên.',
+            'email.required' => 'Vui lòng nhập email.',
+            'email.email' => 'Email không đúng định dạng.',
+            'email.unique' => 'Email này đã được sử dụng.',
+            'password.required' => 'Vui lòng nhập mật khẩu.',
+            'password.min' => 'Mật khẩu phải có ít nhất 8 ký tự.',
+            'student_code.required' => 'Vui lòng nhập mã sinh viên.',
+            'student_code.unique' => 'Mã sinh viên đã tồn tại.',
+            'class_id.required' => 'Vui lòng chọn lớp.',
+            'class_id.exists' => 'Lớp được chọn không tồn tại.',
+            'date_of_birth.before_or_equal' => 'Ngày sinh không được lớn hơn ngày hiện tại.',
+        ]);
+
+        $role = Role::where('name', 'Student')->first();
+
+        if (!$role) {
+            return back()
+                ->withInput()
+                ->withErrors(['role' => 'Không tìm thấy vai trò Student trong hệ thống.']);
+        }
+
+        DB::transaction(function () use ($validated, $role) {
+
+            // Tạo tài khoản đăng nhập
+            $user = User::create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'password' => $validated['password'],
+                'role_id' => $role->id,
+            ]);
+
+            // Tạo thông tin sinh viên
+            Student::create([
+                'user_id' => $user->id,
+                'class_id' => $validated['class_id'],
+                'student_code' => $validated['student_code'],
+                'phone' => $validated['phone'] ?? null,
+                'gender' => $validated['gender'] ?? null,
+                'date_of_birth' => $validated['date_of_birth'] ?? null,
+                'address' => $validated['address'] ?? null,
+            ]);
+        });
+
+        return redirect('/admin/students')
+            ->with('success', 'Thêm sinh viên thành công!');
+    }
+    // Hiển thị form sửa sinh viên
+public function edit(Student $student)
+{
+    $student->load('user', 'schoolClass');
+
+    $classes = SchoolClass::with('major')
+        ->orderBy('class_code')
+        ->get();
+
+    return view('admin.students.edit', compact('student', 'classes'));
+}
+
+// Cập nhật thông tin sinh viên
+public function update(Request $request, Student $student)
+{
+    $validated = $request->validate([
+        'name' => 'required|string|max:255',
+        'email' => [
+            'required',
+            'email',
+            'max:255',
+            Rule::unique('users', 'email')->ignore($student->user_id),
+        ],
+        'student_code' => [
+            'required',
+            'string',
+            'max:20',
+            Rule::unique('students', 'student_code')->ignore($student->id),
+        ],
+        'class_id' => 'required|exists:school_classes,id',
+        'phone' => 'nullable|string|max:15',
+        'gender' => 'nullable|in:Nam,Nữ,Khác',
+        'date_of_birth' => 'nullable|date|before_or_equal:today',
+        'address' => 'nullable|string|max:255',
+    ], [
+        'name.required' => 'Vui lòng nhập họ và tên.',
+        'email.required' => 'Vui lòng nhập email.',
+        'email.email' => 'Email không đúng định dạng.',
+        'email.unique' => 'Email này đã được sử dụng.',
+        'student_code.required' => 'Vui lòng nhập mã sinh viên.',
+        'student_code.unique' => 'Mã sinh viên đã tồn tại.',
+        'class_id.required' => 'Vui lòng chọn lớp.',
+        'class_id.exists' => 'Lớp được chọn không tồn tại.',
+        'date_of_birth.before_or_equal' => 'Ngày sinh không được lớn hơn ngày hiện tại.',
+    ]);
+
+    DB::transaction(function () use ($validated, $student) {
+
+        $student->user->update([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+        ]);
+
+        $student->update([
+            'student_code' => $validated['student_code'],
+            'class_id' => $validated['class_id'],
+            'phone' => $validated['phone'] ?? null,
+            'gender' => $validated['gender'] ?? null,
+            'date_of_birth' => $validated['date_of_birth'] ?? null,
+            'address' => $validated['address'] ?? null,
+        ]);
+    });
+
+    return redirect('/admin/students')
+        ->with('success', 'Cập nhật thông tin sinh viên thành công!');
+}
+// Xóa sinh viên
+public function destroy(Student $student)
+{
+    DB::transaction(function () use ($student) {
+        // Xóa tài khoản, thông tin sinh viên sẽ tự động xóa theo
+        $student->user()->delete();
+    });
+
+    return redirect('/admin/students')
+        ->with('success', 'Xóa sinh viên thành công!');
+}
+}

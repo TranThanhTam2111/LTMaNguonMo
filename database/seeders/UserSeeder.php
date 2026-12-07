@@ -10,27 +10,25 @@ class UserSeeder extends Seeder
 {
     public function run(): void
     {
-        $users = [
-            [
-                'name' => 'Nguyen Van An',
-                'email' => 'an@gmail.com',
-            ],
-            [
-                'name' => 'Tran Thi Binh',
-                'email' => 'binh@gmail.com',
-            ],
-        ];
+        $role = DB::table('roles')
+            ->where('name', 'Admin')
+            ->first();
 
-        foreach ($users as $user) {
-            DB::table('users')->updateOrInsert(
-                ['email' => $user['email']],
-                [
-                    'name' => $user['name'],
-                    'password' => Hash::make('12345678'),
-                    'updated_at' => now(),
-                    'created_at' => now(),
-                ]
+        if (!$role) {
+            throw new \Exception(
+                'Không tìm thấy vai trò Admin. Hãy chạy RoleSeeder trước.'
             );
         }
+
+        DB::table('users')->updateOrInsert(
+            ['email' => 'admin@huit.edu.vn'],
+            [
+                'name' => 'Administrator',
+                'role_id' => $role->id,
+                'password' => Hash::make('12345678'),
+                'updated_at' => now(),
+                'created_at' => now(),
+            ]
+        );
     }
 }

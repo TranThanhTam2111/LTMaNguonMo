@@ -12,6 +12,7 @@ class SchoolClass extends Model
 
     protected $fillable = [
         'department_id',
+        'major_id',
         'teacher_id',
         'class_code',
         'class_name',
@@ -22,6 +23,12 @@ class SchoolClass extends Model
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);
+    }
+
+    // Lớp thuộc về một ngành
+    public function major(): BelongsTo
+    {
+        return $this->belongsTo(Major::class);
     }
 
     // Lớp có một giảng viên phụ trách

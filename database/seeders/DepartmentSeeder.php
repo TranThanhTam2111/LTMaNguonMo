@@ -16,14 +16,9 @@ class DepartmentSeeder extends Seeder
                 'description' => 'Khoa Công nghệ thông tin',
             ],
             [
-                'department_code' => 'QTKD',
-                'department_name' => 'Quản trị kinh doanh',
-                'description' => 'Khoa Quản trị kinh doanh',
-            ],
-            [
-                'department_code' => 'TMDT',
-                'department_name' => 'Thương mại điện tử',
-                'description' => 'Khoa Thương mại điện tử',
+                'department_code' => 'TM',
+                'department_name' => 'Thương mại',
+                'description' => 'Khoa Thương mại',
             ],
         ];
 
