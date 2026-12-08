@@ -1,107 +1,128 @@
 @extends('admin.layouts.app')
 
-@section('title', 'Quản lý Giảng viên')
+@section('title', 'Quản lý giảng viên')
 @section('page-title', 'QUẢN LÝ GIẢNG VIÊN')
 
 @section('content')
-@php
-    $departments = [
-        1 => 'Công nghệ thông tin',
-        2 => 'Kinh tế & Quản trị',
-        3 => 'Ngoại ngữ',
-    ];
-
-    $teachers = [
-        [
-            'id' => 1,
-            'code' => 'GV001',
-            'name' => 'ThS. Nguyễn Minh Tâm',
-            'department_id' => 1,
-            'email' => 'tam.nm@huit.edu.vn',
-            'phone' => '0901234567',
-            'degree' => 'Thạc sĩ',
-        ],
-        [
-            'id' => 2,
-            'code' => 'GV002',
-            'name' => 'TS. Trần Thu Hà',
-            'department_id' => 1,
-            'email' => 'ha.tt@huit.edu.vn',
-            'phone' => '0912345678',
-            'degree' => 'Tiến sĩ',
-        ],
-        [
-            'id' => 3,
-            'code' => 'GV003',
-            'name' => 'ThS. Lê Hoàng Nam',
-            'department_id' => 2,
-            'email' => 'nam.lh@huit.edu.vn',
-            'phone' => '0923456789',
-            'degree' => 'Thạc sĩ',
-        ],
-    ];
-@endphp
-
-<div class="card border-0 shadow-sm">
-    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-        <h6 class="mb-0 fw-bold text-primary">
-            <i class="bi bi-person-badge"></i> DANH SÁCH GIẢNG VIÊN
-        </h6>
-        <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addTeacherModal">
+<div class="card shadow-sm">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <h6 class="mb-0 fw-bold">Danh sách giảng viên</h6>
+        <a href="{{ url('/admin/teachers/create') }}" class="btn btn-primary btn-sm">
             <i class="bi bi-plus-lg"></i> Thêm giảng viên
-        </button>
+        </a>
     </div>
 
     <div class="card-body">
-        <!-- Thanh lọc & tìm kiếm -->
-        <div class="row g-2 mb-3">
-            <div class="col-md-5">
-                <input type="text" class="form-control" placeholder="Tìm theo mã GV, họ tên hoặc email...">
+
+        @if (session('success'))
+            <div class="alert alert-success">{{ session('success') }}</div>
+        @endif
+
+        @if (session('error'))
+            <div class="alert alert-danger">{{ session('error') }}</div>
+        @endif
+
+        @if ($errors->any())
+            <div class="alert alert-danger">
+                <ul class="mb-0">
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
             </div>
+        @endif
+
+        {{-- Tìm kiếm và lọc --}}
+        <form action="{{ url('/admin/teachers') }}" method="GET" class="row g-2 mb-3">
+            <div class="col-md-5">
+                <input
+                    type="text"
+                    name="keyword"
+                    class="form-control"
+                    placeholder="Tìm mã GV, họ tên hoặc email..."
+                    value="{{ request('keyword') }}"
+                >
+            </div>
+
             <div class="col-md-4">
-                <select class="form-select">
-                    <option value="">-- Tất cả Khoa --</option>
-                    @foreach ($departments as $deptId => $deptName)
-                        <option value="{{ $deptId }}">{{ $deptName }}</option>
+                <select name="department_id" class="form-select">
+                    <option value="">-- Tất cả khoa --</option>
+                    @foreach ($departments as $department)
+                        <option value="{{ $department->id }}"
+                            {{ request('department_id') == $department->id ? 'selected' : '' }}>
+                            {{ $department->department_name }}
+                        </option>
                     @endforeach
                 </select>
             </div>
-        </div>
 
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-search"></i> Tìm kiếm
+                </button>
+                <a href="{{ url('/admin/teachers') }}" class="btn btn-secondary">
+                    Làm mới
+                </a>
+            </div>
+        </form>
+
+        {{-- Bảng giảng viên --}}
         <div class="table-responsive">
-            <table class="table table-bordered table-hover align-middle mb-0">
+            <table class="table table-bordered table-hover align-middle">
                 <thead class="table-light">
                     <tr>
                         <th width="90">Mã GV</th>
                         <th>Họ và tên</th>
-                        <th width="120">Học vị</th>
                         <th>Khoa</th>
                         <th>Email</th>
-                        <th width="130">Số điện thoại</th>
-                        <th width="140" class="text-center">Thao tác</th>
+                        <th>Số điện thoại</th>
+                        <th width="160" class="text-center">Thao tác</th>
                     </tr>
                 </thead>
+
                 <tbody>
                     @forelse ($teachers as $teacher)
                         <tr>
-                            <td><span class="badge bg-secondary">{{ $teacher['code'] }}</span></td>
-                            <td class="fw-medium">{{ $teacher['name'] }}</td>
-                            <td>{{ $teacher['degree'] }}</td>
-                            <td>{{ $departments[$teacher['department_id']] ?? '-' }}</td>
-                            <td>{{ $teacher['email'] }}</td>
-                            <td>{{ $teacher['phone'] }}</td>
+                            <td>
+                                <span class="badge bg-secondary">
+                                    {{ $teacher->teacher_code }}
+                                </span>
+                            </td>
+
+                            <td class="fw-medium">
+                                {{ $teacher->user->name ?? 'Chưa có tài khoản' }}
+                            </td>
+
+                            <td>
+                                {{ $teacher->department->department_name ?? '-' }}
+                            </td>
+
+                            <td>{{ $teacher->user->email ?? '-' }}</td>
+
+                            <td>{{ $teacher->phone ?? '-' }}</td>
+
                             <td class="text-center">
-                                <button type="button" class="btn btn-warning btn-sm" title="Sửa">
+                                <a href="{{ url('/admin/teachers/'.$teacher->id.'/edit') }}"
+                                   class="btn btn-warning btn-sm">
                                     <i class="bi bi-pencil"></i> Sửa
-                                </button>
-                                <button type="button" class="btn btn-danger btn-sm" title="Xóa">
-                                    <i class="bi bi-trash"></i> Xóa
-                                </button>
+                                </a>
+
+                                <form action="{{ url('/admin/teachers/'.$teacher->id) }}"
+                                      method="POST"
+                                      class="d-inline"
+                                      onsubmit="return confirm('Bạn có chắc chắn muốn xóa giảng viên này?')">
+                                    @csrf
+                                    @method('DELETE')
+
+                                    <button type="submit" class="btn btn-danger btn-sm">
+                                        <i class="bi bi-trash"></i> Xóa
+                                    </button>
+                                </form>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="text-center text-muted py-4">
+                            <td colspan="6" class="text-center text-muted py-4">
                                 Chưa có dữ liệu giảng viên.
                             </td>
                         </tr>
@@ -109,66 +130,12 @@
                 </tbody>
             </table>
         </div>
-    </div>
-</div>
 
-<!-- Modal thêm giảng viên -->
-<div class="modal fade" id="addTeacherModal" tabindex="-1">
-    <div class="modal-dialog">
-        <form class="modal-content" action="/admin/teachers" method="POST">
-            @csrf
-            <div class="modal-header">
-                <h5 class="modal-title fw-bold">Thêm giảng viên mới</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div class="row g-2 mb-3">
-                    <div class="col-md-5">
-                        <label class="form-label">Mã GV</label>
-                        <input type="text" name="teacher_code" class="form-control" placeholder="VD: GV004" required>
-                    </div>
-                    <div class="col-md-7">
-                        <label class="form-label">Học vị</label>
-                        <select name="degree" class="form-select">
-                            <option value="Cử nhân">Cử nhân</option>
-                            <option value="Thạc sĩ" selected>Thạc sĩ</option>
-                            <option value="Tiến sĩ">Tiến sĩ</option>
-                            <option value="PGS. TS">PGS. TS</option>
-                        </select>
-                    </div>
-                </div>
+        {{-- Phân trang --}}
+        <div class="mt-3">
+            {{ $teachers->links() }}
+        </div>
 
-                <div class="mb-3">
-                    <label class="form-label">Họ và tên</label>
-                    <input type="text" name="full_name" class="form-control" placeholder="Nhập họ tên giảng viên" required>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label">Khoa</label>
-                    <select name="department_id" class="form-select" required>
-                        <option value="">-- Chọn Khoa --</option>
-                        @foreach ($departments as $deptId => $deptName)
-                            <option value="{{ $deptId }}">{{ $deptName }}</option>
-                        @endforeach
-                    </select>
-                </div>
-
-                <div class="row g-2">
-                    <div class="col-md-6">
-                        <label class="form-label">Email</label>
-                        <input type="email" name="email" class="form-control" placeholder="gv@example.com">
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">Số điện thoại</label>
-                        <input type="text" name="phone" class="form-control" placeholder="09xxxxxxxx">
-                    </div>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy</button>
-                <button type="submit" class="btn btn-primary">Lưu giảng viên</button>
-            </div>
-        </form>
     </div>
 </div>
 @endsection

@@ -9,6 +9,10 @@ class AuthController extends Controller
 {
     public function showLoginForm()
     {
+        if (Auth::check()) {
+            return $this->redirectByRole();
+        }
+
         return view('auth.login');
     }
 
@@ -21,7 +25,8 @@ class AuthController extends Controller
 
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
             $request->session()->regenerate();
-            return redirect()->intended('/admin');
+
+            return $this->redirectByRole();
         }
 
         return back()->withErrors([
@@ -29,9 +34,33 @@ class AuthController extends Controller
         ])->onlyInput('email');
     }
 
+    private function redirectByRole()
+    {
+        $role = Auth::user()->role?->name;
+
+        switch ($role) {
+            case 'Admin':
+                return redirect('/admin');
+
+            case 'Teacher':
+                return redirect('/teacher');
+
+            case 'Student':
+                return redirect('/student');
+
+            default:
+                Auth::logout();
+
+                return redirect('/login')->withErrors([
+                    'email' => 'Tài khoản chưa được phân quyền hợp lệ.',
+                ]);
+        }
+    }
+
     public function logout(Request $request)
     {
         Auth::logout();
+
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 

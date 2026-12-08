@@ -7,16 +7,27 @@ use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\Teacher;
 use Illuminate\Support\Facades\Route;
-
+use App\Http\Controllers\TeacherController;
 Route::get('/', function () {
-    return redirect('/admin');
+    if (!auth()->check()) {
+        return redirect('/login');
+    }
+
+    $role = auth()->user()->role?->name;
+
+    return match ($role) {
+        'Admin' => redirect('/admin'),
+        'Teacher' => redirect('/teacher'),
+        'Student' => redirect('/student'),
+        default => abort(403),
+    };
 });
 
 Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-Route::prefix('admin')->middleware('auth')->group(function () {
+Route::prefix('admin')->middleware(['auth', 'role:Admin'])->group(function () {
 
     Route::get('/', function () {
         $studentCount = Student::count();
@@ -50,11 +61,25 @@ Route::prefix('admin')->middleware('auth')->group(function () {
         return view('admin.schedules.index', compact('teachers', 'classes'));
     });
 
-    Route::get('/teachers', function () {
-        $teachers = Teacher::all();
-        $departments = Department::all();
+    // Quản lý giảng viên
+    Route::get('/teachers', [TeacherController::class, 'index']);
+    Route::get('/teachers/create', [TeacherController::class, 'create']);
+    Route::post('/teachers', [TeacherController::class, 'store']);
+    Route::get('/teachers/{teacher}/edit', [TeacherController::class, 'edit']);
+    Route::put('/teachers/{teacher}', [TeacherController::class, 'update']);
+    Route::delete('/teachers/{teacher}', [TeacherController::class, 'destroy']);
 
-        return view('admin.teachers.index', compact('teachers', 'departments'));
+});
+// Khu vực dành cho giảng viên
+Route::prefix('teacher')->middleware(['auth', 'role:Teacher'])->group(function () {
+    Route::get('/', function () {
+        return view('teacher.dashboard');
     });
+});
 
+// Khu vực dành cho sinh viên
+Route::prefix('student')->middleware(['auth', 'role:Student'])->group(function () {
+    Route::get('/', function () {
+        return view('student.dashboard');
+    });
 });
