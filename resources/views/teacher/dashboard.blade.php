@@ -51,6 +51,16 @@
                 <strong>Vai trò:</strong>
                 {{ auth()->user()->role?->name }}
             </p>
+
+            <hr>
+
+            <h5 class="mb-3">Chức năng giảng viên</h5>
+
+            <a href="{{ route('teacher.schedules.index') }}"
+               class="btn btn-primary">
+                <i class="bi bi-calendar-week"></i>
+                Xem lịch giảng dạy
+            </a>
         </div>
     </div>
 </div>
