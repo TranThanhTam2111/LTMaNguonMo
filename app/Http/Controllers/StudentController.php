@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Schedule;
 use App\Models\Student;
 use App\Models\User;
 use App\Models\Role;
 use App\Models\SchoolClass;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -38,6 +40,22 @@ class StudentController extends Controller
         ->withQueryString();
 
         return view('admin.students.index', compact('students', 'keyword'));
+    }
+
+    public function show(Student $student): View
+    {
+        $student->load(['user', 'schoolClass']);
+        $enrollments = $student->enrollments()->with('subject')->latest()->get();
+        $schedulesBySubject = Schedule::query()
+            ->where('class_id', $student->class_id)
+            ->whereIn('subject_id', $enrollments->pluck('subject_id'))
+            ->with('teacher.user')
+            ->orderBy('day_of_week')
+            ->orderBy('start_period')
+            ->get()
+            ->groupBy('subject_id');
+
+        return view('admin.students.show', compact('student', 'enrollments', 'schedulesBySubject'));
     }
 
     // Hiển thị form thêm sinh viên

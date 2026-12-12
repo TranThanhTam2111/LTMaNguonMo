@@ -32,6 +32,32 @@ class StudentPortalTest extends TestCase
             ->get(route('student.dashboard'))->assertOk()->assertSee('Tài khoản chưa có hồ sơ sinh viên');
     }
 
+    public function test_admin_can_open_a_student_and_see_only_their_enrolled_schedule(): void
+    {
+        [$student, $other, $subject, $otherSubject] = $this->classroom();
+        $student->enrollments()->create(['subject_id' => $subject->id]);
+        $schedule = Schedule::where('subject_id', $subject->id)->firstOrFail();
+        $schedule->replicate()->fill(['class_id' => $other->class_id, 'room' => 'ROOM-OTHER-CLASS'])->save();
+        $schedule->replicate()->fill(['subject_id' => $otherSubject->id, 'room' => 'ROOM-NOT-ENROLLED'])->save();
+
+        $admin = User::factory()->create(['role_id' => Role::create(['name' => 'Admin'])->id]);
+        $detail = route('admin.students.show', ['student' => $student, 'keyword' => $student->student_code]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.students.index', ['keyword' => $student->student_code]))
+            ->assertOk()->assertSee('href="'.$detail.'"', false);
+        $this->get($detail)->assertOk()
+            ->assertSee($student->user->name)
+            ->assertSee($subject->subject_name)
+            ->assertSee('ROOM-A')
+            ->assertDontSee('ROOM-OTHER-CLASS')
+            ->assertDontSee('ROOM-NOT-ENROLLED')
+            ->assertDontSee($otherSubject->subject_name);
+        $this->get(route('admin.students.show', $other))
+            ->assertOk()->assertSee('Sinh viên này chưa đăng ký môn học nào.');
+        $this->actingAs($student->user)->get($detail)->assertForbidden();
+    }
+
     public function test_enrollment_and_schedule_are_limited_to_the_students_class(): void
     {
         [$student, $other, $subject, $otherSubject] = $this->classroom();

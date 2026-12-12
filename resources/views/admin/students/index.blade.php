@@ -60,7 +60,12 @@
                             <tr>
                                 <td>{{ $students->firstItem() + $loop->index }}</td>
                                 <td>{{ $student->student_code }}</td>
-                                <td>{{ $student->user->name ?? 'Chưa có' }}</td>
+                                <td>
+                                    <a href="{{ route('admin.students.show', ['student' => $student, ...request()->only(['keyword', 'page'])]) }}"
+                                        class="fw-semibold link-primary">
+                                        {{ $student->user->name ?? $student->student_code }}
+                                    </a>
+                                </td>
                                 <td>{{ $student->schoolClass->class_code ?? 'Chưa có' }}</td>
                                 <td>{{ $student->schoolClass->major->major_name ?? 'Chưa có' }}</td>
                                 <td>{{ $student->user->email ?? 'Chưa có' }}</td>
