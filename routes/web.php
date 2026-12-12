@@ -115,16 +115,4 @@ Route::prefix('teacher')->middleware(['auth', 'role:Teacher'])->group(function (
 
 });
 
-// Khu vực dành cho sinh viên
-Route::prefix('student')->middleware(['auth', 'role:Student'])->group(function () {
-    Route::get('/', function () {
-        return view('student.dashboard');
-    });
-});
-
-// Khu vực dành cho sinh viên
-Route::prefix('student')->middleware(['auth', 'role:Student'])->group(function () {
-    Route::get('/', function () {
-        return view('student.dashboard');
-    });
-});
+require __DIR__.'/student.php';

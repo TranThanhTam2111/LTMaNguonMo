@@ -1,59 +1,41 @@
-<!DOCTYPE html>
-<html lang="vi">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Trang sinh viên</title>
+@extends('student.layout')
+@section('title', 'Tổng quan')
 
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-</head>
-<body class="bg-light">
+@section('content')
+    <section class="intro">
+        <h2>Xin chào, {{ auth()->user()->name }}</h2>
+        @if ($student)
+            <p>{{ $student->student_code }} · {{ $student->schoolClass->class_code }} · {{ $student->schoolClass->class_name }}</p>
+            @if ($student->schoolClass->major)
+                <p>{{ $student->schoolClass->major->major_name }}</p>
+            @endif
+        @else
+            <p>Tài khoản chưa có hồ sơ sinh viên. Vui lòng liên hệ quản trị viên để được liên kết hồ sơ.</p>
+        @endif
+    </section>
 
-<nav class="navbar navbar-dark bg-success">
-    <div class="container">
-        <span class="navbar-brand">Hệ thống quản lý sinh viên</span>
-
-        <form action="{{ route('logout') }}" method="POST">
-            @csrf
-            <button type="submit" class="btn btn-outline-light">
-                Đăng xuất
-            </button>
-        </form>
-    </div>
-</nav>
-
-<div class="container py-5">
-    <div class="card shadow-sm border-0">
-        <div class="card-body p-4">
-            <h3 class="text-success">
-                Xin chào, {{ auth()->user()->name }}!
-            </h3>
-
-            <p class="text-muted">
-                Chào mừng bạn đến với khu vực dành cho sinh viên.
-            </p>
-
-            <hr>
-
-            <h5>Thông tin tài khoản</h5>
-
-            <p>
-                <strong>Họ và tên:</strong>
-                {{ auth()->user()->name }}
-            </p>
-
-            <p>
-                <strong>Email:</strong>
-                {{ auth()->user()->email }}
-            </p>
-
-            <p>
-                <strong>Vai trò:</strong>
-                {{ auth()->user()->role?->name }}
-            </p>
+    @if ($student)
+        <div class="metrics">
+            <a class="panel metric" href="{{ route('student.enrollments') }}">
+                <span>Môn đã đăng ký</span><strong>{{ $enrollmentCount }}</strong>
+            </a>
+            <a class="panel metric" href="{{ route('student.timetable') }}">
+                <span>Buổi học của lớp mỗi tuần</span><strong>{{ $classSessions }}</strong>
+            </a>
         </div>
-    </div>
-</div>
-
-</body>
-</html>
+        <section class="panel">
+            <div class="section-top">
+                <h2>Thông báo gần đây</h2>
+                <a href="{{ route('student.notices') }}">Xem tất cả</a>
+            </div>
+            @forelse ($notices as $notice)
+                <div class="notice-row">
+                    <a href="{{ route('student.notices.show', $notice) }}">{{ $notice->title }}</a>
+                    <time datetime="{{ $notice->published_at->toDateString() }}">{{ $notice->published_at->format('d/m/Y') }}</time>
+                </div>
+            @empty
+                <p class="muted">Bạn chưa có thông báo mới.</p>
+            @endforelse
+        </section>
+    @endif
+@endsection
