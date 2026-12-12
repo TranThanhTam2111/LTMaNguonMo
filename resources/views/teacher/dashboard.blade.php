@@ -1,69 +1,75 @@
-<!DOCTYPE html>
-<html lang="vi">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Trang giảng viên</title>
+@extends('admin.layouts.app')
 
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-</head>
-<body class="bg-light">
+@section('title', 'Tổng quan Giảng viên')
+@section('page-title', 'TỔNG QUAN GIẢNG VIÊN')
 
-<nav class="navbar navbar-dark bg-primary">
-    <div class="container">
-        <span class="navbar-brand">Hệ thống quản lý sinh viên</span>
+@section('content')
+<div class="row g-4">
 
-        <form action="{{ route('logout') }}" method="POST">
-            @csrf
-            <button type="submit" class="btn btn-outline-light">
-                Đăng xuất
-            </button>
-        </form>
-    </div>
-</nav>
-
-<div class="container py-5">
-    <div class="card shadow-sm border-0">
-        <div class="card-body p-4">
-            <h3 class="text-primary">
-                Xin chào, {{ auth()->user()->name }}!
-            </h3>
-
-            <p class="text-muted">
-                Chào mừng bạn đến với khu vực dành cho giảng viên.
-            </p>
-
-            <hr>
-
-            <h5>Thông tin tài khoản</h5>
-
-            <p>
-                <strong>Họ và tên:</strong>
-                {{ auth()->user()->name }}
-            </p>
-
-            <p>
-                <strong>Email:</strong>
-                {{ auth()->user()->email }}
-            </p>
-
-            <p>
-                <strong>Vai trò:</strong>
-                {{ auth()->user()->role?->name }}
-            </p>
-
-            <hr>
-
-            <h5 class="mb-3">Chức năng giảng viên</h5>
-
-            <a href="{{ route('teacher.schedules.index') }}"
-               class="btn btn-primary">
-                <i class="bi bi-calendar-week"></i>
-                Xem lịch giảng dạy
-            </a>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm border-start border-primary border-4">
+            <div class="card-body">
+                <div class="text-muted small fw-bold">SINH VIÊN</div>
+                <div class="fs-3 fw-bold text-primary">
+                    {{ number_format($studentCount ?? 0) }}
+                </div>
+            </div>
         </div>
     </div>
-</div>
 
-</body>
-</html>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm border-start border-success border-4">
+            <div class="card-body">
+                <div class="text-muted small fw-bold">LỚP HỌC</div>
+                <div class="fs-3 fw-bold text-success">
+                    {{ number_format($classCount ?? 0) }}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm border-start border-info border-4">
+            <div class="card-body">
+                <div class="text-muted small fw-bold">KHOA</div>
+                <div class="fs-3 fw-bold text-info">
+                    {{ number_format($departmentCount ?? 0) }}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h5 class="card-title text-primary fw-bold">
+                    Lịch giảng dạy
+                </h5>
+                <p class="text-muted">
+                    Xem lịch dạy, lớp học, môn học và phòng học được phân công.
+                </p>
+                <a href="{{ url('/teacher/schedules') }}" class="btn btn-primary">
+                    Xem lịch giảng dạy
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h5 class="card-title text-success fw-bold">
+                    Quản lý điểm
+                </h5>
+                <p class="text-muted">
+                    Xem danh sách sinh viên, nhập điểm và chỉnh sửa điểm theo lớp, môn học được phân công.
+                </p>
+                <a href="{{ route('teacher.grades.index') }}" class="btn btn-success">
+                    Quản lý điểm
+                </a>
+            </div>
+        </div>
+    </div>
+
+</div>
+@endsection
