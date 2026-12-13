@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -9,28 +10,62 @@ class AuthController extends Controller
 {
     public function showLoginForm()
     {
-        if (Auth::check()) {
+        if (Auth::check() && Auth::user()->is_active) {
             return $this->redirectByRole();
         }
 
-        return view('auth.login');
+        return view('auth.login', ['demoAccounts' => $this->demoAccounts()]);
+    }
+
+    /** @return list<array{label: string, email: string, password: string}> */
+    private function demoAccounts(): array
+    {
+        if (! app()->isLocal()) {
+            return [];
+        }
+
+        $demoPassword = '12345678';
+        $examples = [
+            'admin@huit.edu.vn' => ['Admin', 'Admin'],
+            'an@gmail.com' => ['Teacher', 'Giảng viên'],
+            'sv153@huit.edu.vn' => ['Student', 'Sinh viên'],
+        ];
+        $users = User::with('role')->where('is_active', true)
+            ->whereIn('email', array_keys($examples))->get()->keyBy('email');
+
+        $accounts = [];
+        foreach ($examples as $email => [$role, $label]) {
+            $user = $users->get($email);
+            if ($user?->role?->name === $role && password_verify($demoPassword, $user->password)) {
+                $accounts[] = ['label' => $label, 'email' => $user->email, 'password' => $demoPassword];
+            }
+        }
+
+        return $accounts;
     }
 
     public function login(Request $request)
     {
         $credentials = $request->validate([
-            'email' => ['required', 'email'],
+            'email' => ['required', 'string', 'max:255'],
             'password' => ['required'],
         ]);
 
-        if (Auth::attempt($credentials, $request->boolean('remember'))) {
+        $identifier = strtolower(trim($credentials['email']));
+        $identifierField = str_contains($identifier, '@') ? 'email' : 'username';
+
+        if (Auth::attempt([
+            $identifierField => $identifier,
+            'password' => $credentials['password'],
+            'is_active' => true,
+        ], $request->boolean('remember'))) {
             $request->session()->regenerate();
 
             return $this->redirectByRole();
         }
 
         return back()->withErrors([
-            'email' => 'Email hoặc mật khẩu không chính xác.',
+            'email' => 'Thông tin đăng nhập không đúng hoặc tài khoản đã bị khóa.',
         ])->onlyInput('email');
     }
 

@@ -21,14 +21,20 @@
 
     @forelse ($enrollments as $enrollment)
         <section class="card mb-3">
+            @php($classStatus = $enrollment->courseOffering?->status ?? \App\Models\CourseOffering::COLLECTING)
             <div class="card-header">
                 <h3 class="h6 mb-1">{{ $enrollment->subject->subject_code }} · {{ $enrollment->subject->subject_name }}</h3>
                 <p class="small text-secondary mb-0">
-                    {{ $enrollment->subject->credits }} tín chỉ · Đăng ký ngày {{ $enrollment->created_at->format('d/m/Y') }}
+                    {{ $enrollment->subject->credits }} tín chỉ · Đăng ký ngày {{ $enrollment->created_at->format('d/m/Y') }} · {{ \App\Models\StudentEnrollment::STATUS_LABELS[$enrollment->status] }}
                 </p>
             </div>
             <div class="card-body">
-                @if ($schedulesBySubject->has($enrollment->subject_id))
+                @if ($classStatus === \App\Models\CourseOffering::CANCELLED)
+                    <p class="text-danger mb-0">Lớp học phần đã hủy.</p>
+                @elseif ($schedulesBySubject->has($enrollment->subject_id))
+                    @if ($classStatus === \App\Models\CourseOffering::COLLECTING)
+                        <p class="text-secondary">Lịch dự kiến · Lớp đang chờ xét mở.</p>
+                    @endif
                     <div class="table-responsive">
                         <table class="table table-sm align-middle mb-0">
                             <caption class="visually-hidden">Lịch học hằng tuần của {{ $enrollment->subject->subject_name }}</caption>

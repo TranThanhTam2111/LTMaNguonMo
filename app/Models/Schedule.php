@@ -2,11 +2,22 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Schedule extends Model
 {
+    #[Scope]
+    protected function opened(Builder $query): void
+    {
+        $query->whereExists(CourseOffering::query()->selectRaw('1')
+            ->whereColumn('course_offerings.class_id', 'schedules.class_id')
+            ->whereColumn('course_offerings.subject_id', 'schedules.subject_id')
+            ->where('course_offerings.status', CourseOffering::OPENED));
+    }
+
     protected $fillable = [
         'teacher_id',
         'class_id',

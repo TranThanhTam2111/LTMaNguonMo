@@ -19,6 +19,11 @@ class StudentAttendance extends Model
         return ['session_date' => 'date'];
     }
 
+    public function student(): BelongsTo
+    {
+        return $this->belongsTo(Student::class);
+    }
+
     public function subject(): BelongsTo
     {
         return $this->belongsTo(Subject::class);

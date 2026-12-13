@@ -1,0 +1,130 @@
+:root {
+    --blue: #1d4ed8;
+    --navy: #1e293b;
+    --muted: #475569;
+    --border: #dbe4f0;
+    --portal-tint: #eff6ff;
+}
+
+body {
+    min-height: 100vh;
+    margin: 0;
+    font-family: system-ui, "Segoe UI", sans-serif;
+    line-height: 1.5;
+    color: var(--navy);
+    background: #f4f7fb;
+}
+
+.portal-topbar {
+    min-height: 4rem;
+    padding: .75rem max(1rem, calc((100vw - 1250px) / 2));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    background: var(--navy);
+    color: white;
+}
+
+.portal-brand {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    color: inherit;
+    text-decoration: none;
+    font-weight: 800;
+}
+
+.portal-brand:hover { color: white; }
+.portal-brand span { border-left: 1px solid #64748b; padding-left: .65rem; font-size: .9rem; font-weight: 600; }
+.portal-logout {
+    border: 1px solid #94a3b8;
+    border-radius: .45rem;
+    padding: .48rem .75rem;
+    background: transparent;
+    color: white;
+    font: inherit;
+    font-weight: 650;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.portal-logout:hover { background: #334155; }
+.portal-topbar :focus-visible { outline: 3px solid #93c5fd; outline-offset: 3px; }
+
+.portal-shell {
+    max-width: 1282px;
+    margin: auto;
+    padding: 1.75rem 1rem;
+    display: grid;
+    grid-template-columns: 14rem minmax(0, 1fr);
+    gap: 1.75rem;
+}
+.portal-navigation { display: flex; flex-direction: column; gap: .3rem; }
+.portal-navigation a { padding: .62rem .8rem; border-radius: .5rem; font-weight: 600; text-decoration: none; color: #334155; }
+.portal-navigation a:hover { background: #dbeafe; color: var(--navy); }
+.portal-navigation a[aria-current="page"] { background: #2563eb; color: white; box-shadow: inset .2rem 0 #3b82f6; }
+.portal-navigation a:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
+.portal-title {
+    margin: 0 0 .65rem;
+    font-size: clamp(1.6rem, 4vw, 2.3rem);
+    font-weight: 700;
+    line-height: 1.5;
+    letter-spacing: -.035em;
+}
+
+.portal-shell .intro, .portal-shell .panel {
+    border: 1px solid var(--border);
+    border-radius: .8rem;
+    padding: clamp(1rem, 3vw, 1.5rem);
+    margin-bottom: 1rem;
+    background: white;
+}
+.portal-shell .intro { background: var(--portal-tint); border-color: #bfdbfe; }
+.portal-shell .intro h2 { font-size: clamp(1.25rem, 3vw, 1.6rem); font-weight: 700; }
+.portal-shell .intro p:last-child, .portal-shell .panel p:last-child { margin-bottom: 0; }
+.portal-shell .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: 1rem; }
+.portal-shell .metric { display: flex; flex-direction: column; gap: .25rem; text-decoration: none; color: inherit; }
+.portal-shell .metric strong { font-size: 1.8rem; color: var(--navy); }
+.portal-shell a.metric:hover { border-color: var(--blue); }
+
+.portal-bootstrap {
+    --bs-body-color: var(--navy);
+    --bs-body-color-rgb: 30, 41, 59;
+    --bs-primary: var(--blue);
+    --bs-primary-rgb: 29, 78, 216;
+    --bs-border-color: var(--border);
+    --bs-link-color: var(--blue);
+    --bs-link-color-rgb: 29, 78, 216;
+    --bs-link-hover-color-rgb: 30, 41, 59;
+}
+.portal-bootstrap .btn-primary {
+    --bs-btn-bg: var(--blue);
+    --bs-btn-border-color: var(--blue);
+    --bs-btn-hover-bg: var(--navy);
+    --bs-btn-hover-border-color: var(--navy);
+    --bs-btn-active-bg: var(--navy);
+    --bs-btn-active-border-color: var(--navy);
+}
+.portal-bootstrap .btn-outline-primary {
+    --bs-btn-color: var(--blue);
+    --bs-btn-border-color: var(--blue);
+    --bs-btn-hover-bg: var(--blue);
+    --bs-btn-hover-border-color: var(--blue);
+    --bs-btn-active-bg: var(--navy);
+    --bs-btn-active-border-color: var(--navy);
+}
+.portal-bootstrap .card {
+    --bs-card-border-color: var(--border);
+    --bs-card-border-radius: .8rem;
+}
+.portal-bootstrap .table { --bs-table-border-color: var(--border); }
+.portal-bootstrap .table thead th {
+    --bs-table-bg: var(--portal-tint);
+    --bs-table-color: #334155;
+}
+
+@media (max-width: 720px) {
+    .portal-shell { grid-template-columns: minmax(0, 1fr); gap: 1rem; padding-top: 1rem; }
+    .portal-navigation { flex-direction: row; overflow-x: auto; padding: .3rem; }
+    .portal-navigation a { white-space: nowrap; }
+}

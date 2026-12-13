@@ -1,35 +1,21 @@
 @extends('admin.layouts.app')
-
-@section('title', 'Tổng quan Admin')
-@section('page-title', 'TỔNG QUAN HỆ THỐNG')
+@section('title', 'Tổng quan')
 
 @section('content')
-<div class="row g-4">
-    <div class="col-md-4">
-        <div class="card border-0 shadow-sm border-start border-primary border-4">
-            <div class="card-body">
-                <div class="text-muted small fw-bold">SINH VIÊN</div>
-                <div class="fs-3 fw-bold text-primary">{{ number_format($studentCount ?? 0) }}</div>
-            </div>
-        </div>
-    </div>
+    <section class="intro">
+        <h2>Xin chào, {{ auth()->user()->name }}</h2>
+        <p>Tổng quan hệ thống quản lý sinh viên</p>
+    </section>
 
-    <div class="col-md-4">
-        <div class="card border-0 shadow-sm border-start border-success border-4">
-            <div class="card-body">
-                <div class="text-muted small fw-bold">LỚP HỌC</div>
-                <div class="fs-3 fw-bold text-success">{{ number_format($classCount ?? 0) }}</div>
-            </div>
+    <div class="metrics">
+        <a class="panel metric" href="{{ url('/admin/students') }}">
+            <span>Sinh viên</span><strong>{{ number_format($studentCount ?? 0) }}</strong>
+        </a>
+        <a class="panel metric" href="{{ route('admin.classes.index') }}">
+            <span>Lớp học</span><strong>{{ number_format($classCount ?? 0) }}</strong>
+        </a>
+        <div class="panel metric">
+            <span>Khoa</span><strong>{{ number_format($departmentCount ?? 0) }}</strong>
         </div>
     </div>
-
-    <div class="col-md-4">
-        <div class="card border-0 shadow-sm border-start border-info border-4">
-            <div class="card-body">
-                <div class="text-muted small fw-bold">KHOA</div>
-                <div class="fs-3 fw-bold text-info">{{ number_format($departmentCount ?? 0) }}</div>
-            </div>
-        </div>
-    </div>
-</div>
 @endsection

@@ -12,9 +12,13 @@ class User extends Authenticatable
 {
     use HasFactory, Notifiable;
 
+    protected $attributes = ['is_active' => true];
+
     protected $fillable = [
         'name',
         'email',
+        'username',
+        'is_active',
         'password',
         'role_id',
     ];
@@ -28,6 +32,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'is_active' => 'boolean',
             'password' => 'hashed',
         ];
     }

@@ -80,9 +80,10 @@
                 @csrf
 
                 <div class="mb-3">
-                    <label class="form-label fw-semibold">Email</label>
+                    <label class="form-label fw-semibold" for="login-identifier">Tên đăng nhập hoặc email</label>
                     <input
-                        type="email"
+                        type="text"
+                        id="login-identifier"
                         name="email"
                         value="{{ old('email') }}"
                         class="form-control"
@@ -117,6 +118,24 @@
                     Đăng nhập
                 </button>
             </form>
+
+            @if ($demoAccounts !== [])
+                <section class="border rounded-3 bg-light p-3 mt-3 small" aria-labelledby="demo-accounts-heading">
+                    <h2 class="fw-semibold fs-6 mb-2" id="demo-accounts-heading">
+                        <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Tài khoản dùng thử
+                    </h2>
+                    <ul class="ps-3 mb-0">
+                        @foreach ($demoAccounts as $account)
+                            <li class="mb-1">
+                                <span class="fw-semibold">{{ $account['label'] }}</span>
+                                <code class="text-break">{{ $account['email'] }}</code>
+                                <span aria-hidden="true"> / </span>
+                                <code aria-label="Mật khẩu dùng thử">{{ $account['password'] }}</code>
+                            </li>
+                        @endforeach
+                    </ul>
+                </section>
+            @endif
 
             <div class="text-center mt-4">
                 <small class="text-muted">

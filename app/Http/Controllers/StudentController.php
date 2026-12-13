@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Schedule;
 use App\Models\Student;
+use App\Models\StudentEnrollment;
 use App\Models\User;
 use App\Models\Role;
 use App\Models\SchoolClass;
@@ -45,10 +46,12 @@ class StudentController extends Controller
     public function show(Student $student): View
     {
         $student->load(['user', 'schoolClass']);
-        $enrollments = $student->enrollments()->with('subject')->latest()->get();
+        $enrollments = $student->enrollments()->active()->with(['subject', 'courseOffering'])->latest()->get();
+        $approvedSubjects = $student->enrollments()->forClass($student->class_id)
+            ->where('status', StudentEnrollment::APPROVED)->select('subject_id');
         $schedulesBySubject = Schedule::query()
             ->where('class_id', $student->class_id)
-            ->whereIn('subject_id', $enrollments->pluck('subject_id'))
+            ->whereIn('subject_id', $approvedSubjects)
             ->with('teacher.user')
             ->orderBy('day_of_week')
             ->orderBy('start_period')

@@ -1,42 +1,7 @@
-<!DOCTYPE html>
-<html lang="vi">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lớp học và môn học phụ trách</title>
+@extends('teacher.layout')
+@section('title', 'Lớp học và môn học phụ trách')
 
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-</head>
-<body class="bg-light">
-
-<nav class="navbar navbar-dark bg-primary">
-    <div class="container">
-        <span class="navbar-brand">Hệ thống quản lý sinh viên</span>
-
-        <form action="{{ route('logout') }}" method="POST">
-            @csrf
-            <button type="submit" class="btn btn-outline-light">
-                Đăng xuất
-            </button>
-        </form>
-    </div>
-</nav>
-
-<div class="container py-4">
-
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h3 class="text-primary">Lớp học và môn học phụ trách</h3>
-            <p class="text-muted mb-0">
-                Giảng viên: {{ auth()->user()->name }}
-            </p>
-        </div>
-
-        <a href="{{ url('/teacher') }}" class="btn btn-secondary">
-            Về trang chủ
-        </a>
-    </div>
-
+@section('content')
     {{-- Danh sách lớp học --}}
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-header bg-white py-3">
@@ -97,6 +62,7 @@
                                 <th>Tên môn học</th>
                                 <th>Số tín chỉ</th>
                                 <th>Mô tả</th>
+                                <th scope="col">Nhập điểm</th>
                             </tr>
                         </thead>
 
@@ -108,6 +74,13 @@
                                     <td>{{ $subject->subject_name }}</td>
                                     <td>{{ $subject->credits }}</td>
                                     <td>{{ $subject->description ?? 'Chưa có mô tả' }}</td>
+                                    <td>
+                                        @if ($gradableSubjects->contains($subject->id))
+                                            <a href="{{ route('teacher.grades.index', $subject) }}">Chọn lớp</a>
+                                        @else
+                                            <span class="text-secondary">Chưa có lớp mở</span>
+                                        @endif
+                                    </td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -116,8 +89,4 @@
             @endif
         </div>
     </div>
-
-</div>
-
-</body>
-</html>
+@endsection

@@ -1,14 +1,16 @@
 <?php
 use App\Http\Controllers\Admin\ScheduleController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\ScheduleRecordsController;
 use App\Http\Controllers\StudentController;
 use App\Models\Department;
+use App\Models\Schedule;
 use App\Models\SchoolClass;
 use App\Models\Student;
+use App\Models\Subject;
 use App\Models\Teacher;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\TeacherController;
-use App\Models\Schedule;
 Route::get('/', function () {
     if (!auth()->check()) {
         return redirect('/login');
@@ -85,18 +87,12 @@ Route::prefix('teacher')->middleware(['auth', 'role:Teacher'])->group(function (
         return view('teacher.dashboard');
     });
 
-    // Xem lịch giảng dạy của giảng viên đang đăng nhập
-    Route::get('/schedules', function () {
-        $teacher = Teacher::where('user_id', auth()->id())->firstOrFail();
-
-        $schedules = Schedule::with(['schoolClass', 'subject'])
-            ->where('teacher_id', $teacher->id)
-            ->orderBy('day_of_week')
-            ->orderBy('start_period')
-            ->get();
-
-        return view('teacher.schedules.index', compact('schedules'));
-    })->name('teacher.schedules.index');
+    Route::get('/schedules', [ScheduleRecordsController::class, 'teacherSchedule'])->name('teacher.schedules.index');
+    Route::get('/schedules/{schedule}/attendance', [ScheduleRecordsController::class, 'attendance'])->name('teacher.attendance.show');
+    Route::post('/schedules/{schedule}/attendance', [ScheduleRecordsController::class, 'saveAttendance'])->name('teacher.attendance.store');
+    Route::get('/schedules/{schedule}/grades', [ScheduleRecordsController::class, 'grades'])->name('teacher.records.grades');
+    Route::post('/schedules/{schedule}/grades', [ScheduleRecordsController::class, 'saveGrades'])->name('teacher.records.grades.store');
+    Route::get('/grades/{subject?}', [ScheduleRecordsController::class, 'teacherGradeClasses'])->name('teacher.grades.index');
 
     // Xem lớp học và môn học được phân công
     Route::get('/assignments', function () {
@@ -105,15 +101,18 @@ Route::prefix('teacher')->middleware(['auth', 'role:Teacher'])->group(function (
             ->firstOrFail();
 
         $classes = $teacher->classes;
-        $subjects = $teacher->subjects;
+        $gradableSubjects = Schedule::opened()->where('teacher_id', $teacher->id)->distinct()->pluck('subject_id');
+        $subjects = $teacher->subjects->merge(Subject::whereKey($gradableSubjects)->get())->sortBy('subject_code')->values();
 
         return view('teacher.assignments.index', compact(
             'teacher',
             'classes',
-            'subjects'
+            'subjects',
+            'gradableSubjects'
         ));
     })->name('teacher.assignments.index');
 
 });
 
 require __DIR__.'/student.php';
+require __DIR__.'/management.php';

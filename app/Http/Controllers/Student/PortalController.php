@@ -3,10 +3,15 @@
 namespace App\Http\Controllers\Student;
 
 use App\Http\Controllers\Controller;
+use App\Models\CourseOffering;
 use App\Models\Schedule;
 use App\Models\Student;
+use App\Models\StudentEnrollment;
 use App\Models\StudentNotice;
 use App\Models\Subject;
+use App\Services\EnrollmentQueue;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -26,8 +31,9 @@ class PortalController extends Controller
 
         return view('student.dashboard', [
             'student' => $student->load('schoolClass.major'),
-            'enrollmentCount' => $student->enrollments()->count(),
-            'classSessions' => $this->classSchedule($student)->count(),
+            'enrollmentCount' => $student->enrollments()->active()
+                ->whereDoesntHave('courseOffering', fn ($query) => $query->where('status', CourseOffering::CANCELLED))->count(),
+            'classSessions' => $this->classSchedule($student)->opened()->count(),
             'notices' => StudentNotice::visibleTo($student)->latest('published_at')->latest('id')->limit(3)->get(),
         ]);
     }
@@ -64,32 +70,39 @@ class PortalController extends Controller
 
         return view('student.courses', [
             'subjects' => $this->availableSubjects($student)->orderBy('subject_code')->get(),
-            'enrolledIds' => $student->enrollments()->pluck('subject_id')->all(),
+            'enrolledStatuses' => $student->enrollments()->active()
+                ->forClass($student->class_id)->pluck('status', 'subject_id'),
+            'offerings' => CourseOffering::where('class_id', $student->class_id)
+                ->withOccupiedCount()->get()->keyBy('subject_id'),
         ]);
     }
 
-    public function enroll(Request $request, int $subject): RedirectResponse
+    public function enroll(Request $request, int $subject, EnrollmentQueue $queue): RedirectResponse
     {
-        $student = $this->student($request);
-        $offeredSubject = $this->availableSubjects($student)->findOrFail($subject);
-        $student->enrollments()->firstOrCreate(['subject_id' => $offeredSubject->id]);
+        $enrollment = $queue->register($this->student($request), $subject);
+        $message = $enrollment->courseOffering->status === CourseOffering::OPENED
+            ? 'Đăng ký thành công.'
+            : 'Đã giữ chỗ. Lớp học phần đang chờ xét mở.';
 
-        return to_route('student.enrollments')->with('status', 'Đã xác nhận đăng ký môn học.');
+        return to_route('student.enrollments')->with('status', $message);
     }
 
     public function enrollments(Request $request): View
     {
-        $enrollments = $this->student($request)->enrollments()->with('subject')->latest()->get();
+        $enrollments = $this->student($request)->enrollments()->active()->with(['subject', 'courseOffering'])->latest()->get();
 
         return view('student.enrollments', [
             'enrollments' => $enrollments,
-            'credits' => $enrollments->sum('subject.credits'),
+            'credits' => $enrollments->where('courseOffering.status', CourseOffering::OPENED)->sum('subject.credits'),
         ]);
     }
 
-    public function cancelEnrollment(Request $request, int $subject): RedirectResponse
+    public function cancelEnrollment(Request $request, int $subject, EnrollmentQueue $queue): RedirectResponse
     {
-        $this->student($request)->enrollments()->where('subject_id', $subject)->delete();
+        $enrollment = $this->student($request)->enrollments()->active()->where('subject_id', $subject)->first();
+        if ($enrollment !== null) {
+            $queue->cancel($enrollment);
+        }
 
         return to_route('student.enrollments')->with('status', 'Đã hủy đăng ký môn học.');
     }
@@ -97,16 +110,32 @@ class PortalController extends Controller
     public function timetable(Request $request): View
     {
         $student = $this->student($request);
-        $filters = $request->validate(['day' => ['nullable', 'integer', 'between:2,8']]);
-        $day = $filters['day'] ?? null;
-        $days = [2 => 'Thứ hai', 3 => 'Thứ ba', 4 => 'Thứ tư', 5 => 'Thứ năm', 6 => 'Thứ sáu', 7 => 'Thứ bảy', 8 => 'Chủ nhật'];
+        $filters = $request->validate([
+            'day' => ['nullable', 'integer', 'between:2,8'],
+            'scope' => ['nullable', 'in:class,registered'],
+            'date' => ['nullable', 'date_format:Y-m-d'],
+            'mode' => ['nullable', 'in:week,day'],
+        ]);
+        $scope = $filters['scope'] ?? 'class';
+        $today = CarbonImmutable::today('Asia/Ho_Chi_Minh');
+        $reference = isset($filters['date']) ? CarbonImmutable::parse($filters['date'], $today->timezone) : $today;
+        $weekStart = $reference->startOfWeek(CarbonInterface::MONDAY);
+        $mode = $filters['mode'] ?? (isset($filters['day']) ? 'day' : 'week');
 
-        $schedules = $this->classSchedule($student)
+        if (! isset($filters['mode']) && isset($filters['day'])) {
+            $reference = $weekStart->addDays($filters['day'] - 2);
+        }
+
+        $schedules = $this->classSchedule($student)->opened()
             ->with(['subject', 'teacher.user'])
-            ->when($day !== null, fn (Builder $query) => $query->where('day_of_week', $day))
+            ->when($scope === 'registered', fn (Builder $query) => $query->whereIn(
+                'subject_id',
+                $student->enrollments()->forClass($student->class_id)->where('status', StudentEnrollment::APPROVED)->select('subject_id'),
+            ))
+            ->when($mode === 'day', fn (Builder $query) => $query->where('day_of_week', $reference->dayOfWeekIso + 1))
             ->orderBy('day_of_week')->orderBy('start_period')->get();
 
-        return view('student.timetable', compact('student', 'schedules', 'day', 'days'));
+        return view('student.timetable', compact('student', 'schedules', 'scope', 'mode', 'reference', 'weekStart', 'today'));
     }
 
     public function attendance(Request $request): View
