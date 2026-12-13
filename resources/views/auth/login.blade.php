@@ -93,13 +93,21 @@
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label fw-semibold">Mật khẩu</label>
-                    <input
-                        type="password"
-                        name="password"
-                        class="form-control"
-                        placeholder="Nhập mật khẩu"
-                        required>
+                    <label class="form-label fw-semibold" for="login-password">Mật khẩu</label>
+                    <div class="input-group">
+                        <input
+                            type="password"
+                            id="login-password"
+                            name="password"
+                            class="form-control"
+                            autocomplete="current-password"
+                            placeholder="Nhập mật khẩu"
+                            required>
+                        <button type="button" id="password-visibility" class="btn btn-outline-secondary d-none"
+                            aria-label="Hiện mật khẩu" aria-controls="login-password">
+                            <i class="bi bi-eye" aria-hidden="true"></i>
+                        </button>
+                    </div>
                 </div>
 
                 <div class="mb-4 form-check">
@@ -146,5 +154,19 @@
         </div>
     </div>
 
+    <script>
+        const password = document.getElementById('login-password');
+        const visibility = document.getElementById('password-visibility');
+        const eye = visibility.querySelector('i');
+
+        visibility.classList.remove('d-none');
+        visibility.addEventListener('click', () => {
+            const show = password.type === 'password';
+            password.type = show ? 'text' : 'password';
+            visibility.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+            eye.classList.toggle('bi-eye', !show);
+            eye.classList.toggle('bi-eye-slash', show);
+        });
+    </script>
 </body>
 </html>
