@@ -33,7 +33,7 @@ class TeacherSeeder extends Seeder
             [
                 'code' => 'GV001',
                 'name' => 'Nguyen Van An',
-                'email' => 'an@gmail.com',
+                'email' => 'an@huit.edu.vn',
                 'department_id' => $cntt->id,
                 'phone' => '0901234001',
                 'gender' => 'Nam',
@@ -42,7 +42,7 @@ class TeacherSeeder extends Seeder
             [
                 'code' => 'GV002',
                 'name' => 'Tran Thi Binh',
-                'email' => 'binh@gmail.com',
+                'email' => 'binh@huit.edu.vn',
                 'department_id' => $cntt->id,
                 'phone' => '0901234002',
                 'gender' => 'Nữ',
@@ -51,7 +51,7 @@ class TeacherSeeder extends Seeder
             [
                 'code' => 'GV003',
                 'name' => 'Le Hoang Nam',
-                'email' => 'nam.gv@gmail.com',
+                'email' => 'nam.gv@huit.edu.vn',
                 'department_id' => $cntt->id,
                 'phone' => '0901234003',
                 'gender' => 'Nam',
@@ -60,7 +60,7 @@ class TeacherSeeder extends Seeder
             [
                 'code' => 'GV004',
                 'name' => 'Pham Minh Tuan',
-                'email' => 'tuan.gv@gmail.com',
+                'email' => 'tuan.gv@huit.edu.vn',
                 'department_id' => $cntt->id,
                 'phone' => '0901234004',
                 'gender' => 'Nam',
@@ -69,7 +69,7 @@ class TeacherSeeder extends Seeder
             [
                 'code' => 'GV005',
                 'name' => 'Vo Thanh Truc',
-                'email' => 'truc.gv@gmail.com',
+                'email' => 'truc.gv@huit.edu.vn',
                 'department_id' => $cntt->id,
                 'phone' => '0901234005',
                 'gender' => 'Nữ',
@@ -78,7 +78,7 @@ class TeacherSeeder extends Seeder
             [
                 'code' => 'GV006',
                 'name' => 'Dang Quoc Bao',
-                'email' => 'bao.gv@gmail.com',
+                'email' => 'bao.gv@huit.edu.vn',
                 'department_id' => $cntt->id,
                 'phone' => '0901234006',
                 'gender' => 'Nam',
@@ -89,7 +89,7 @@ class TeacherSeeder extends Seeder
             [
                 'code' => 'GV007',
                 'name' => 'Nguyen Thi Mai',
-                'email' => 'mai.gv@gmail.com',
+                'email' => 'mai.gv@huit.edu.vn',
                 'department_id' => $tm->id,
                 'phone' => '0901234007',
                 'gender' => 'Nữ',
@@ -98,7 +98,7 @@ class TeacherSeeder extends Seeder
             [
                 'code' => 'GV008',
                 'name' => 'Tran Quoc Huy',
-                'email' => 'huy.gv@gmail.com',
+                'email' => 'huy.gv@huit.edu.vn',
                 'department_id' => $tm->id,
                 'phone' => '0901234008',
                 'gender' => 'Nam',
@@ -107,7 +107,7 @@ class TeacherSeeder extends Seeder
             [
                 'code' => 'GV009',
                 'name' => 'Pham Ngoc Han',
-                'email' => 'han.gv@gmail.com',
+                'email' => 'han.gv@huit.edu.vn',
                 'department_id' => $tm->id,
                 'phone' => '0901234009',
                 'gender' => 'Nữ',
@@ -116,7 +116,7 @@ class TeacherSeeder extends Seeder
             [
                 'code' => 'GV010',
                 'name' => 'Le Minh Khoa',
-                'email' => 'khoa.gv@gmail.com',
+                'email' => 'khoa.gv@huit.edu.vn',
                 'department_id' => $tm->id,
                 'phone' => '0901234010',
                 'gender' => 'Nam',

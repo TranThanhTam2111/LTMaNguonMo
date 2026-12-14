@@ -27,7 +27,7 @@ class AuthController extends Controller
         $demoPassword = '12345678';
         $examples = [
             'admin@huit.edu.vn' => ['Admin', 'Admin'],
-            'an@gmail.com' => ['Teacher', 'Giảng viên'],
+            'an@huit.edu.vn' => ['Teacher', 'Giảng viên'],
             'sv153@huit.edu.vn' => ['Student', 'Sinh viên'],
         ];
         $users = User::with('role')->where('is_active', true)

@@ -79,7 +79,7 @@ Mở [trang đăng nhập](http://localhost:8000/login). Giữ terminal mở tro
 | Vai trò | Email | Mật khẩu mẫu |
 | --- | --- | --- |
 | Admin | `admin@huit.edu.vn` | `12345678` |
-| Giảng viên | `an@gmail.com` | `12345678` |
+| Giảng viên | `an@huit.edu.vn` | `12345678` |
 | Sinh viên | `sv153@huit.edu.vn` | `12345678` |
 
 ## Lỗi thường gặp
