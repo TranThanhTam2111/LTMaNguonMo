@@ -2,7 +2,6 @@
 -- ĐỒ ÁN MÔN HỌC: LẬP TRÌNH MÃ NGUỒN MỞ - TRƯỜNG ĐẠI HỌC CÔNG THƯƠNG TP.HCM (HUIT)
 -- ĐỀ TÀI: WEBSITE QUẢN LÝ SINH VIÊN & LỚP HỌC
 -- HỆ QUẢN TRỊ CSDL: MySQL 8
--- TỔNG SỐ BẢNG TRONG BẢN SAO LƯU: 19
 -- =======================================================================
 
 -- LUỒNG DỮ LIỆU
