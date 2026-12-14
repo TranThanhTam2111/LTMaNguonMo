@@ -24,7 +24,7 @@
     </header>
 
     <div class="portal-shell">
-        <nav class="portal-navigation" aria-label="{{ $portalName }}">
+        <nav @class(['portal-navigation', $navigationClass ?? null]) aria-label="{{ $portalName }}">
             @yield('portal-navigation')
         </nav>
 

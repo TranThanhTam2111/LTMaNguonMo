@@ -8,6 +8,7 @@
         <form class="d-flex gap-2" action="{{ route('admin.subjects.index') }}">
             <input class="form-control" name="keyword" value="{{ $keyword }}" placeholder="Mã hoặc tên môn" aria-label="Tìm môn học">
             <button class="btn btn-outline-primary text-nowrap">Tìm</button>
+            <a class="btn btn-outline-secondary text-nowrap" href="{{ route('admin.subjects.index') }}" title="Xóa bộ lọc">Đặt lại</a>
         </form>
         <a class="btn btn-primary" href="{{ route('admin.subjects.create') }}">Thêm môn</a>
     </div>
@@ -21,7 +22,8 @@
                     @forelse ($subjects as $subject)
                         <tr>
                             <td>{{ $subject->subject_code }}</td><td>{{ $subject->subject_name }}</td>
-                            <td>{{ $subject->major->major_name }}</td><td>{{ $subject->credits }}</td>
+                            <td>{{ $subject->major->major_name }}</td>
+                            <td>{{ $subject->credits }}</td>
                             <td class="text-nowrap">
                                 <a class="btn btn-outline-primary btn-sm" href="{{ route('admin.subjects.edit', $subject) }}">Sửa</a>
                                 <form class="d-inline" method="post" action="{{ route('admin.subjects.destroy', $subject) }}" onsubmit="return confirm('Xóa môn học này?')">

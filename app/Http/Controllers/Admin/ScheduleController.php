@@ -3,40 +3,44 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\CourseOffering;
 use App\Models\Schedule;
 use App\Models\Teacher;
 use App\Models\SchoolClass;
 use App\Models\Subject;
+use App\Services\SchedulePlan;
+use App\Services\TeachingPeriods;
+use Illuminate\Support\Arr;
 use Illuminate\Http\Request;
+use App\Services\CatalogSearch;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class ScheduleController extends Controller
 {
+    private const ROOM_PREFIXES = ['A1', 'B1', 'A2', 'B2'];
+
     public function index(Request $request)
     {
-        $query = Schedule::with(['teacher.user', 'schoolClass', 'subject']);
+        $query = Schedule::with(['teacher.user', 'schoolClass', 'subject', 'secondSlot'])->withCount('sessions');
 
-        if ($request->filled('keyword')) {
-            $keyword = $request->keyword;
-
-            $query->where(function ($q) use ($keyword) {
-                $q->where('room', 'like', "%{$keyword}%")
-                    ->orWhereHas('teacher', function ($teacher) use ($keyword) {
-                        $teacher->where('teacher_code', 'like', "%{$keyword}%");
-                    })
-                    ->orWhereHas('schoolClass', function ($class) use ($keyword) {
-                        $class->where('class_code', 'like', "%{$keyword}%")
-                            ->orWhere('class_name', 'like', "%{$keyword}%");
-                    })
-                    ->orWhereHas('subject', function ($subject) use ($keyword) {
-                        $subject->where('subject_code', 'like', "%{$keyword}%")
-                            ->orWhere('subject_name', 'like', "%{$keyword}%");
-                    });
-            });
+        $keyword = $request->validate(['keyword' => ['nullable', 'string', 'max:150']])['keyword'] ?? '';
+        if ($keyword !== '') {
+            $query->join('teachers', 'teachers.id', '=', 'schedules.teacher_id')
+                ->join('users', 'users.id', '=', 'teachers.user_id')
+                ->join('school_classes', 'school_classes.id', '=', 'schedules.class_id')
+                ->join('subjects', 'subjects.id', '=', 'schedules.subject_id')
+                ->addSelect('schedules.*');
+            CatalogSearch::apply($query, $keyword, [
+                'schedules.room', 'teachers.teacher_code', 'users.name', 'school_classes.class_code',
+                'school_classes.class_name', 'subjects.subject_code', 'subjects.subject_name',
+            ]);
         }
 
         if ($request->filled('day_of_week')) {
-            $query->where('day_of_week', $request->day_of_week);
+            $query->where(fn ($days) => $days->where('day_of_week', $request->day_of_week)
+                ->orWhereHas('secondSlot', fn ($slot) => $slot->where('day_of_week', $request->day_of_week)));
         }
 
         $schedules = $query->orderBy('day_of_week')
@@ -44,41 +48,37 @@ class ScheduleController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        $teachers = Teacher::with('user')->get();
-        $classes = SchoolClass::all();
-        $subjects = Subject::all();
-
-        return view('admin.schedules.index', compact(
-            'schedules',
-            'teachers',
-            'classes',
-            'subjects'
-        ));
+        return view('admin.schedules.index', compact('schedules'));
     }
 
     public function create()
     {
-        return redirect()->route('admin.schedules.index');
+        return $this->form();
+    }
+
+    private function form(?Schedule $schedule = null)
+    {
+        $teachers = Teacher::with('user')->get();
+        $classes = SchoolClass::all();
+        $subjects = Subject::all();
+        $roomGroups = $this->roomGroups();
+        $periods = TeachingPeriods::TIMES;
+        $offeringSemesters = CourseOffering::whereNotNull('registration_semester')
+            ->get(['class_id', 'subject_id', 'registration_semester'])
+            ->mapWithKeys(fn (CourseOffering $offering) => [
+                $offering->class_id.':'.$offering->subject_id => $offering->registration_semester,
+            ]);
+
+        $canSetDeadline = $schedule !== null && Schedule::whereKey($schedule->id)->opened()->exists();
+
+        return view('admin.schedules.form', compact(
+            'schedule', 'canSetDeadline', 'teachers', 'classes', 'subjects', 'roomGroups', 'periods', 'offeringSemesters',
+        ));
     }
 
     public function store(Request $request)
     {
-        $validated = $request->validate([
-            'teacher_id' => 'required|exists:teachers,id',
-            'class_id' => 'required|exists:school_classes,id',
-            'subject_id' => 'required|exists:subjects,id',
-            'type' => 'nullable|string|max:100',
-            'day_of_week' => 'required|integer|between:2,8',
-            'start_period' => 'required|integer|min:1|max:20',
-            'end_period' => 'required|integer|gte:start_period|max:20',
-            'start_time' => 'required|date_format:H:i',
-            'end_time' => 'required|date_format:H:i|after:start_time',
-            'room' => 'required|string|max:100',
-        ]);
-
-        $this->checkConflicts($validated);
-
-        Schedule::create($validated);
+        $this->persist($request);
 
         return redirect()->route('admin.schedules.index')
             ->with('success', 'Thêm lịch học thành công.');
@@ -91,27 +91,12 @@ class ScheduleController extends Controller
 
     public function edit(Schedule $schedule)
     {
-        return redirect()->route('admin.schedules.index');
+        return $this->form($schedule);
     }
 
     public function update(Request $request, Schedule $schedule)
     {
-        $validated = $request->validate([
-            'teacher_id' => 'required|exists:teachers,id',
-            'class_id' => 'required|exists:school_classes,id',
-            'subject_id' => 'required|exists:subjects,id',
-            'type' => 'nullable|string|max:100',
-            'day_of_week' => 'required|integer|between:2,8',
-            'start_period' => 'required|integer|min:1|max:20',
-            'end_period' => 'required|integer|gte:start_period|max:20',
-            'start_time' => 'required|date_format:H:i',
-            'end_time' => 'required|date_format:H:i|after:start_time',
-            'room' => 'required|string|max:100',
-        ]);
-
-        $this->checkConflicts($validated, $schedule->id);
-
-        $schedule->update($validated);
+        $this->persist($request, $schedule);
 
         return redirect()->route('admin.schedules.index')
             ->with('success', 'Cập nhật lịch học thành công.');
@@ -119,17 +104,133 @@ class ScheduleController extends Controller
 
     public function destroy(Schedule $schedule)
     {
-        $schedule->delete();
+        try {
+            $schedule->delete();
+        } catch (\Illuminate\Database\ForeignKeyConstraintViolationException) {
+            return back()->withErrors(['schedule' => 'Không thể xóa lịch có buổi đã điểm danh.']);
+        }
 
         return redirect()->route('admin.schedules.index')
             ->with('success', 'Xóa lịch học thành công.');
     }
 
+    private function persist(Request $request, ?Schedule $schedule = null): void
+    {
+        $planned = $schedule === null || $schedule->starts_on !== null || $request->filled('starts_on');
+        $metadata = $planned ? 'required' : 'nullable';
+        $data = $request->validate([
+            'teacher_id' => 'required|exists:teachers,id',
+            'class_id' => 'required|exists:school_classes,id',
+            'subject_id' => 'required|exists:subjects,id',
+            'type' => $planned ? 'required|in:theory,practice' : 'nullable|string|max:100',
+            'day_of_week' => 'required|integer|between:2,8',
+            'start_period' => 'required|integer|min:1|max:20',
+            'end_period' => 'required|integer|gte:start_period|max:20',
+            'start_time' => $planned ? 'nullable|date_format:H:i' : 'required|date_format:H:i',
+            'end_time' => $planned ? 'nullable|date_format:H:i' : 'required|date_format:H:i|after:start_time',
+            'room' => 'required|string|max:100',
+            'semester' => $metadata.'|string|max:50',
+            'starts_on' => $metadata.'|date_format:Y-m-d',
+            'component_credits' => 'nullable|integer|min:1|max:255',
+            'excluded_dates' => 'nullable|string|max:1500',
+            'second' => ['prohibited'],
+        ]);
+        $data['room'] = Str::upper(trim($data['room']));
+        if (! $planned) {
+            $this->saveSchedule(Arr::except($data, ['semester', 'starts_on', 'component_credits', 'excluded_dates', 'second']), $schedule);
+            return;
+        }
+
+        $subject = Subject::findOrFail($data['subject_id']);
+        $class = SchoolClass::findOrFail($data['class_id']);
+        $existingPair = $schedule !== null && (int) $schedule->subject_id === (int) $subject->id
+            && (int) $schedule->class_id === (int) $class->id;
+        if (! $existingPair && ($class->major_id === null || (int) $class->major_id !== (int) $subject->major_id)) {
+            throw ValidationException::withMessages(['class_id' => 'Lớp phải thuộc cùng ngành với môn học.']);
+        }
+        $subjectCredits = (int) $subject->credits;
+        $components = $subject->creditComponents();
+        $existingComponent = $schedule !== null && (int) $schedule->subject_id === $subject->id
+            && ($schedule->type ?: 'theory') === $data['type'];
+        if ($components !== [] && ! isset($components[$data['type']])) {
+            throw ValidationException::withMessages(['type' => 'Môn này chưa được cấu hình cho loại lớp đã chọn.']);
+        }
+        if ($request->boolean('auto_component') && $components === [] && ! $existingComponent) {
+            throw ValidationException::withMessages(['subject_id' => 'Hãy cấu hình tín chỉ lý thuyết và thực hành trong danh mục môn trước khi xếp lớp.']);
+        }
+        $credits = (int) ($components[$data['type']] ?? $data['component_credits'] ?? $subjectCredits);
+        if ($credits > $subjectCredits) {
+            throw ValidationException::withMessages(['component_credits' => 'Tín chỉ của phần học không được lớn hơn tổng tín chỉ của môn.']);
+        }
+        $excluded = preg_split('/[\s,]+/', $data['excluded_dates'] ?? '', -1, PREG_SPLIT_NO_EMPTY);
+        validator(['excluded_dates' => $excluded], ['excluded_dates.*' => 'date_format:Y-m-d'])->validate();
+
+        $first = $this->validateSlot(Arr::only($data, SchedulePlan::SLOT_FIELDS), $data['type']);
+        $values = array_replace(Arr::except($data, ['second']), $first, [
+            'component_credits' => $credits,
+            'total_periods' => $credits * ($data['type'] === 'practice' ? 30 : 15),
+            'excluded_dates' => array_values(array_unique($excluded)),
+        ]);
+        app(SchedulePlan::class)->save($schedule ?? new Schedule, $values);
+    }
+
+    private function validateSlot(array $slot, string $type): array
+    {
+        $periods = TeachingPeriods::TIMES[$type];
+        $start = $periods[$slot['start_period']] ?? null;
+        $end = $periods[$slot['end_period']] ?? null;
+        if (! $start || ! $end || $start['session'] !== $end['session']) {
+            throw ValidationException::withMessages(['start_period' => 'Tiết bắt đầu và kết thúc phải cùng một ca.']);
+        }
+
+        $slot['room'] = Str::upper(trim($slot['room']));
+        $rooms = array_values($this->roomGroups());
+        $allowed = $type === 'practice' ? $rooms[0] : array_merge(...$rooms);
+        if (! in_array($slot['room'], $allowed, true)) {
+            throw ValidationException::withMessages(['room' => $type === 'practice'
+                ? 'Thực hành phải chọn phòng máy A101–A110.'
+                : 'Vui lòng chọn phòng trong danh sách.']);
+        }
+
+        return array_replace($slot, ['start_time' => $start['start'], 'end_time' => $end['end']]);
+    }
+
+    private function saveSchedule(array $data, ?Schedule $schedule = null): void
+    {
+        if (! in_array($data['room'], array_merge(...array_values($this->roomGroups())), true)
+            && ($schedule === null || $data['room'] !== Str::upper(trim($schedule->room)))) {
+            throw ValidationException::withMessages(['room' => 'Vui lòng chọn phòng trong danh sách.']);
+        }
+
+        DB::transaction(function () use ($data, $schedule): void {
+            DB::table('schedule_days')->where('day_of_week', $data['day_of_week'])->lockForUpdate()->first();
+            $this->checkConflicts($data, $schedule?->id);
+            ($schedule ?? new Schedule)->fill($data)->save();
+        }, 3);
+    }
+
+    private function roomGroups(): array
+    {
+        $groups = [];
+        foreach (self::ROOM_PREFIXES as $prefix) {
+            $groups["{$prefix}01 – {$prefix}10"] = array_map(
+                fn ($number) => sprintf('%s%02d', $prefix, $number),
+                range(1, 10),
+            );
+        }
+
+        return $groups;
+    }
+
     private function checkConflicts(array $data, ?int $ignoreId = null): void
     {
         $query = Schedule::where('day_of_week', $data['day_of_week'])
-            ->where('start_period', '<=', $data['end_period'])
-            ->where('end_period', '>=', $data['start_period']);
+            ->where(function ($overlap) use ($data): void {
+                $overlap->where(fn ($periods) => $periods->where('start_period', '<=', $data['end_period'])
+                    ->where('end_period', '>=', $data['start_period']))
+                    ->orWhere(fn ($times) => $times->where('start_time', '<', $data['end_time'].':00')
+                        ->where('end_time', '>', $data['start_time'].':00'));
+            });
 
         if ($ignoreId) {
             $query->where('id', '!=', $ignoreId);
@@ -144,12 +245,18 @@ class ScheduleController extends Controller
             ->exists();
 
         $roomConflict = (clone $query)
-            ->where('room', $data['room'])
+            ->whereRaw('UPPER(TRIM(room)) = ?', [$data['room']])
             ->exists();
 
-        if ($teacherConflict || $classConflict || $roomConflict) {
+        if ($roomConflict) {
             throw ValidationException::withMessages([
-                'start_period' => 'Lịch học bị trùng giảng viên, lớp học hoặc phòng học.',
+                'room' => "Phòng {$data['room']} đã được sử dụng trong khung giờ này.",
+            ]);
+        }
+
+        if ($teacherConflict || $classConflict) {
+            throw ValidationException::withMessages([
+                'start_period' => 'Lịch học bị trùng giảng viên hoặc lớp học.',
             ]);
         }
     }

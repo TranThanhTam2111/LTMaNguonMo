@@ -5,34 +5,25 @@
     <div class="metrics">
         <div class="panel metric">
             <span>Điểm trung bình tích lũy (thang 10)</span>
-            <strong>{{ $average === null ? '—' : number_format($average, 2, ',', '.') }}</strong>
+            <strong>{{ $summary['average'] === null ? '—' : number_format($summary['average'], 2, ',', '.') }}</strong>
         </div>
-        <div class="panel metric"><span>Tín chỉ đã có điểm tổng kết</span><strong>{{ $credits }}</strong></div>
+        <div class="panel metric"><span>Tín chỉ đã có điểm tổng kết</span><strong>{{ $summary['credits'] }}</strong></div>
+        <div class="panel metric">
+            <span>GPA tích lũy (thang 4)</span>
+            <strong>{{ $summary['gpa'] === null ? '—' : number_format($summary['gpa'], 2, ',', '.') }}</strong>
+        </div>
     </div>
-    <section class="panel">
-        @if ($semesters->isNotEmpty())
-            <form method="get" action="{{ route('student.grades') }}" class="filters">
-                <label>Học kỳ
-                    <select name="semester">
-                        <option value="">Tất cả học kỳ</option>
-                        @foreach ($semesters as $option)
-                            <option value="{{ $option }}" @selected($semester === $option)>{{ $option }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <button class="button" type="submit">Xem kết quả</button>
-            </form>
-        @endif
-        @if ($grades->isEmpty())
-            <p class="empty">Chưa có kết quả học tập trong học kỳ đã chọn.</p>
-        @else
+    @forelse ($semesters as $label => $semester)
+        <section class="panel">
+            <h2>{{ $label }}</h2>
             <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Học kỳ</th><th>Môn học</th><th>Tín chỉ</th><th>Chuyên cần</th><th>Giữa kỳ</th><th>Cuối kỳ</th><th>Tổng kết</th></tr></thead>
+                    <thead>
+                        <tr><th scope="col">Môn học</th><th scope="col">Tín chỉ</th><th scope="col">Chuyên cần</th><th scope="col">Giữa kỳ</th><th scope="col">Cuối kỳ</th><th scope="col">Tổng kết</th></tr>
+                    </thead>
                     <tbody>
-                        @foreach ($grades as $grade)
+                        @foreach ($semester['records'] as $grade)
                             <tr>
-                                <td>{{ $grade->semester }}</td>
                                 <td>{{ $grade->subject->subject_name }}</td>
                                 <td>{{ $grade->subject->credits }}</td>
                                 @foreach ([$grade->attendance_score, $grade->midterm_score, $grade->final_score, $grade->overall_score] as $score)
@@ -41,8 +32,21 @@
                             </tr>
                         @endforeach
                     </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="6">
+                                <strong>Điểm trung bình học kỳ</strong>
+                                {{ $semester['average'] === null ? '—' : number_format($semester['average'], 2, ',', '.') }}
+                                · <strong>GPA học kỳ</strong>
+                                {{ $semester['gpa'] === null ? '—' : number_format($semester['gpa'], 2, ',', '.') }}
+                                · <strong>Tín chỉ đã có điểm tổng kết</strong> {{ $semester['credits'] }}
+                            </td>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
-        @endif
-    </section>
+        </section>
+    @empty
+        <p class="panel empty">Chưa có kết quả học tập.</p>
+    @endforelse
 @endsection

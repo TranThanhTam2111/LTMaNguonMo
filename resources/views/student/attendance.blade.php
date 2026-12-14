@@ -2,6 +2,12 @@
 @section('title', 'Điểm danh')
 
 @section('content')
+    @foreach ($warnings as $warning)
+        <p class="message" role="status">{{ $warning->subject->subject_name }} · Vắng không phép {{ $warning->absences }}/{{ $warning->sessions }} buổi đã điểm danh.</p>
+    @endforeach
+    @foreach ($exclusions as $subjectName)
+        <p class="message error" role="alert">{{ $subjectName }} · Giảng viên đã xác nhận cấm thi.</p>
+    @endforeach
     <section class="panel">
         @if ($total)
             <p><strong>{{ number_format($attended * 100 / $total, 1, ',', '.') }}%</strong>

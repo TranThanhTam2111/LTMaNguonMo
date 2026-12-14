@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Student;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\UpdatePersonalProfileRequest;
 use App\Models\CourseOffering;
 use App\Models\Schedule;
 use App\Models\Student;
@@ -10,6 +11,7 @@ use App\Models\StudentEnrollment;
 use App\Models\StudentNotice;
 use App\Models\Subject;
 use App\Services\EnrollmentQueue;
+use App\Services\AcademicPolicy;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\View\View;
@@ -45,21 +47,10 @@ class PortalController extends Controller
         ]);
     }
 
-    public function updateProfile(Request $request): RedirectResponse
+    public function updateProfile(UpdatePersonalProfileRequest $request): RedirectResponse
     {
         $student = $this->student($request);
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'phone' => ['present', 'nullable', 'string', 'max:15'],
-            'gender' => ['present', 'nullable', 'in:Nam,Nữ,Khác'],
-            'date_of_birth' => ['present', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
-            'address' => ['present', 'nullable', 'string', 'max:255'],
-        ]);
-
-        DB::transaction(function () use ($request, $student, $data): void {
-            $request->user()->update(['name' => $data['name']]);
-            $student->update(array_diff_key($data, ['name' => true]));
-        });
+        $request->saveProfile($student);
 
         return to_route('student.profile')->with('status', 'Đã cập nhật thông tin cá nhân.');
     }
@@ -126,14 +117,17 @@ class PortalController extends Controller
             $reference = $weekStart->addDays($filters['day'] - 2);
         }
 
-        $schedules = $this->classSchedule($student)->opened()
+        $query = $this->classSchedule($student)->opened()
             ->with(['subject', 'teacher.user'])
             ->when($scope === 'registered', fn (Builder $query) => $query->whereIn(
                 'subject_id',
                 $student->enrollments()->forClass($student->class_id)->where('status', StudentEnrollment::APPROVED)->select('subject_id'),
-            ))
-            ->when($mode === 'day', fn (Builder $query) => $query->where('day_of_week', $reference->dayOfWeekIso + 1))
-            ->orderBy('day_of_week')->orderBy('start_period')->get();
+            ));
+        $schedules = Schedule::calendar(
+            $query,
+            $mode === 'day' ? $reference : $weekStart,
+            $mode === 'day' ? $reference : $weekStart->addDays(6),
+        );
 
         return view('student.timetable', compact('student', 'schedules', 'scope', 'mode', 'reference', 'weekStart', 'today'));
     }
@@ -143,28 +137,43 @@ class PortalController extends Controller
         $attendance = $this->student($request)->attendances();
         $total = (clone $attendance)->count();
         $attended = (clone $attendance)->whereIn('status', ['present', 'late'])->count();
+        $warnings = AcademicPolicy::absenceWarnings([$this->student($request)->id])->load('subject');
+        $exclusions = DB::table('exam_exclusions')->where('student_id', $this->student($request)->id)
+            ->join('course_offerings', 'course_offerings.id', '=', 'exam_exclusions.course_offering_id')
+            ->join('subjects', 'subjects.id', '=', 'course_offerings.subject_id')
+            ->where('course_offerings.status', CourseOffering::OPENED)->pluck('subjects.subject_name');
 
         return view('student.attendance', [
             'records' => $attendance->with('subject')->latest('session_date')->orderByDesc('start_period')->paginate(20),
             'total' => $total,
             'attended' => $attended,
+            'warnings' => $warnings,
+            'exclusions' => $exclusions,
         ]);
     }
 
     public function grades(Request $request): View
     {
-        $allGrades = $this->student($request)->grades()->with('subject')->latest('created_at')->latest('id')->get();
-        $filters = $request->validate(['semester' => ['nullable', 'string', 'max:50']]);
-        $semester = $filters['semester'] ?? null;
-        $semesters = $allGrades->pluck('semester')->unique()->values();
-        $grades = $semester === null ? $allGrades : $allGrades->where('semester', $semester);
-        $completed = $allGrades->whereNotNull('overall_score');
-        $credits = $completed->sum('subject.credits');
-        $average = $credits > 0
-            ? $completed->sum(fn ($grade) => $grade->overall_score * $grade->subject->credits) / $credits
-            : null;
+        $grades = $this->student($request)->grades()->with('subject')->latest('created_at')->latest('id')->get();
+        $summary = $this->gradeSummary($grades);
+        $semesters = $grades->groupBy('semester')->map(fn ($records) => [
+            'records' => $records,
+            ...$this->gradeSummary($records),
+        ]);
 
-        return view('student.grades', compact('grades', 'semester', 'semesters', 'credits', 'average'));
+        return view('student.grades', compact('summary', 'semesters'));
+    }
+
+    private function gradeSummary(\Illuminate\Support\Collection $records): array
+    {
+        $completed = $records->whereNotNull('overall_score');
+        $credits = $completed->sum('subject.credits');
+
+        return [
+            'credits' => $credits,
+            'average' => $credits ? $completed->sum(fn ($grade) => $grade->overall_score * $grade->subject->credits) / $credits : null,
+            'gpa' => $credits ? $completed->sum(fn ($grade) => AcademicPolicy::gradePoint((float) $grade->overall_score) * $grade->subject->credits) / $credits : null,
+        ];
     }
 
     public function notices(Request $request): View

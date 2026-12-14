@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Teacher;
 use App\Models\User;
 use Illuminate\Http\Request;
+use App\Services\CatalogSearch;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -13,15 +14,11 @@ class TeacherController extends Controller
     // Danh sách và tìm kiếm giảng viên
     public function index(Request $request)
     {
+        $keyword = $request->validate(['keyword' => ['nullable', 'string', 'max:150']])['keyword'] ?? '';
         $teachers = Teacher::with(['user', 'department'])
-            ->when($request->keyword, function ($query, $keyword) {
-                $query->where(function ($q) use ($keyword) {
-                    $q->where('teacher_code', 'like', "%{$keyword}%")
-                        ->orWhereHas('user', function ($userQuery) use ($keyword) {
-                            $userQuery->where('name', 'like', "%{$keyword}%")
-                                ->orWhere('email', 'like', "%{$keyword}%");
-                        });
-                });
+            ->when($keyword !== '', function ($query) use ($keyword): void {
+                $query->join('users', 'users.id', '=', 'teachers.user_id')->select('teachers.*');
+                CatalogSearch::apply($query, $keyword, ['users.name', 'teachers.teacher_code', 'users.email']);
             })
             ->when($request->department_id, function ($query, $departmentId) {
                 $query->where('department_id', $departmentId);

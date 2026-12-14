@@ -12,6 +12,7 @@ use App\Services\EnrollmentQueue;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use App\Services\CatalogSearch;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -41,16 +42,18 @@ class EnrollmentController extends Controller
             })
             ->leftJoinSub($counts, 'counts', 'counts.course_offering_id', '=', 'offerings.id')
             ->select('pairs.*', 'classes.class_code', 'classes.class_name', 'subjects.subject_code', 'subjects.subject_name',
-                'classes.department_id', 'departments.department_name', 'offerings.minimum_enrollment', 'offerings.capacity')
+                'classes.department_id', 'departments.department_name', 'offerings.minimum_enrollment', 'offerings.capacity',
+                'offerings.registration_semester')
             ->selectRaw('COALESCE(offerings.status, ?) AS status, COALESCE(counts.registered, 0) AS registered', [CourseOffering::COLLECTING])
             ->selectRaw('EXISTS (SELECT 1 FROM schedules WHERE schedules.class_id = pairs.class_id AND schedules.subject_id = pairs.subject_id) AS has_schedule')
             ->when($departmentId !== null, fn ($query) => $query->where('classes.department_id', $departmentId))
-            ->when($status !== null, fn ($query) => $query->whereRaw('COALESCE(offerings.status, ?) = ?', [CourseOffering::COLLECTING, $status]))
-            ->when($keyword !== '', fn ($query) => $query->whereAny(
-                ['classes.class_code', 'classes.class_name', 'subjects.subject_code', 'subjects.subject_name'],
-                'like',
-                "%{$keyword}%",
-            ))
+            ->when(
+                $status !== null,
+                fn ($query) => $query->whereRaw('COALESCE(offerings.status, ?) = ?', [CourseOffering::COLLECTING, $status]),
+                fn ($query) => $query->whereRaw('COALESCE(offerings.status, ?) != ?', [CourseOffering::COLLECTING, CourseOffering::CANCELLED]),
+            )
+            ->when($keyword !== '', fn ($query) => CatalogSearch::apply($query, $keyword,
+                ['classes.class_code', 'classes.class_name', 'subjects.subject_code', 'subjects.subject_name']))
             ->orderBy('departments.department_name')->orderBy('classes.department_id')
             ->orderBy('classes.class_code')->orderBy('subjects.subject_code')->paginate(20)->withQueryString();
 
@@ -62,8 +65,9 @@ class EnrollmentController extends Controller
         $data = $request->validate([
             'minimum' => ['required', 'integer', 'between:1,10000'],
             'capacity' => ['present', 'nullable', 'integer', 'between:1,10000', 'gte:minimum'],
+            'registration_semester' => ['sometimes', 'required', 'string', 'max:50'],
         ], ['capacity.gte' => 'Số chỗ tối đa phải lớn hơn hoặc bằng sĩ số tối thiểu.']);
-        $queue->configure($schoolClass->id, $subject->id, (int) $data['minimum'], isset($data['capacity']) ? (int) $data['capacity'] : null);
+        $queue->configure($schoolClass->id, $subject->id, (int) $data['minimum'], isset($data['capacity']) ? (int) $data['capacity'] : null, $data['registration_semester'] ?? null);
 
         return back()->with('success', 'Đã lưu sĩ số lớp học phần.');
     }

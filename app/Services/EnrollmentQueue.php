@@ -33,6 +33,8 @@ class EnrollmentQueue
                 throw ValidationException::withMessages(['enrollment' => 'Lớp đã đầy. Bạn có thể đăng ký lại khi có chỗ trống.']);
             }
 
+            $this->validateRegistration($student, $offering);
+
             $offering->increment('last_position');
             $enrollment = $existing ?? $student->enrollments()->make(['subject_id' => $subject]);
             $enrollment->courseOffering()->associate($offering);
@@ -63,9 +65,9 @@ class EnrollmentQueue
         }, 3);
     }
 
-    public function configure(int $class, int $subject, int $minimum, ?int $capacity): void
+    public function configure(int $class, int $subject, int $minimum, ?int $capacity, ?string $semester = null): void
     {
-        DB::transaction(function () use ($class, $subject, $minimum, $capacity): void {
+        DB::transaction(function () use ($class, $subject, $minimum, $capacity, $semester): void {
             $offering = $this->lockOffering($class, $subject);
             if ($offering->status === CourseOffering::CANCELLED) {
                 throw ValidationException::withMessages(['status' => 'Lớp đã hủy.']);
@@ -82,7 +84,48 @@ class EnrollmentQueue
             }
 
             $offering->update(['minimum_enrollment' => $minimum, 'capacity' => $capacity]);
+            if ($semester !== null) {
+                $offering->forceFill(['registration_semester' => $semester])->save();
+            }
         }, 3);
+    }
+
+    private function validateRegistration(Student $student, CourseOffering $offering): void
+    {
+        $subject = $offering->subject;
+        $defaultSemester = config('academic.registration_semester');
+        $semester = $offering->registration_semester ?? $defaultSemester;
+        $registered = $student->enrollments()->active()->where('subject_id', '!=', $offering->subject_id)
+            ->whereHas('courseOffering', fn ($query) => $query
+                ->where('status', '!=', CourseOffering::CANCELLED)
+                ->whereRaw('COALESCE(registration_semester, ?) = ?', [$defaultSemester, $semester]));
+        $registeredOfferings = $registered->select('course_offering_id');
+        $slots = DB::table('schedules')->whereNull('starts_on')
+            ->select('class_id', 'subject_id', 'day_of_week', 'start_period', 'end_period')
+            ->selectRaw('NULL AS session_date')
+            ->unionAll(DB::table('schedule_sessions as session')
+                ->join('schedules', 'schedules.id', '=', 'session.schedule_id')
+                ->select('schedules.class_id', 'schedules.subject_id', 'session.day_of_week',
+                    'session.start_period', 'session.end_period', 'session.session_date'));
+        $conflict = DB::query()->fromSub(clone $slots, 'registered_schedule')
+            ->join('course_offerings as registered_offering', function ($join): void {
+                $join->on('registered_offering.class_id', '=', 'registered_schedule.class_id')
+                    ->on('registered_offering.subject_id', '=', 'registered_schedule.subject_id');
+            })
+            ->joinSub($slots, 'target', function ($join): void {
+                $join->on('target.day_of_week', '=', 'registered_schedule.day_of_week')
+                    ->on('target.start_period', '<=', 'registered_schedule.end_period')
+                    ->on('target.end_period', '>=', 'registered_schedule.start_period')
+                    ->where(fn ($date) => $date->whereNull('target.session_date')
+                        ->orWhereNull('registered_schedule.session_date')
+                        ->orWhereColumn('target.session_date', 'registered_schedule.session_date'));
+            })
+            ->whereIn('registered_offering.id', $registeredOfferings)
+            ->where('target.class_id', $offering->class_id)->where('target.subject_id', $offering->subject_id)
+            ->exists();
+        if ($conflict) {
+            throw ValidationException::withMessages(['enrollment' => 'Môn này trùng lịch với môn bạn đã đăng ký trong học kỳ.']);
+        }
     }
 
     public function decide(int $class, int $subject, string $status): void

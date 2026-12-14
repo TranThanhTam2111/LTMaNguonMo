@@ -13,6 +13,7 @@
             <h1 class="h4 mb-2">{{ $student->user->name ?? $student->student_code }}</h1>
             <p class="text-secondary mb-0">
                 {{ $student->student_code }} · {{ $student->schoolClass->class_code }} · {{ $student->schoolClass->class_name }}
+                · Niên khóa {{ $student->cohort ?: 'Chưa có thông tin' }}
             </p>
         </div>
     </div>

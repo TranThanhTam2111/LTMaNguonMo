@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Carbon\CarbonImmutable;
 
 class Schedule extends Model
 {
@@ -29,7 +31,51 @@ class Schedule extends Model
         'start_time',
         'end_time',
         'room',
+        'semester',
+        'starts_on',
+        'ends_on',
+        'component_credits',
+        'total_periods',
+        'excluded_dates',
     ];
+
+    protected function casts(): array
+    {
+        return ['excluded_dates' => 'array'];
+    }
+
+    public function sessions(): HasMany
+    {
+        return $this->hasMany(ScheduleSession::class);
+    }
+
+    public function secondSlot(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(ScheduleWeeklySlot::class);
+    }
+
+    public static function calendar(Builder $query, CarbonImmutable $from, CarbonImmutable $to): \Illuminate\Support\Collection
+    {
+        $dates = [$from->toDateString(), $to->toDateString()];
+        $sessions = fn ($query) => $query->whereBetween('session_date', $dates);
+
+        return $query->with(['sessions' => $sessions])
+            ->where(fn ($query) => $query->whereHas('sessions', $sessions)
+                ->orWhere(fn ($legacy) => $legacy->whereNull('starts_on')
+                    ->whereBetween('day_of_week', [$from->dayOfWeekIso + 1, $to->dayOfWeekIso + 1])))
+            ->get()->toBase()
+            ->flatMap(function (self $schedule): array {
+                if ($schedule->starts_on === null) {
+                    return [$schedule];
+                }
+
+                return $schedule->sessions->map(function (ScheduleSession $session) use ($schedule): self {
+                    return (clone $schedule)->forceFill($session->only([
+                        'day_of_week', 'start_period', 'end_period', 'start_time', 'end_time', 'room',
+                    ]));
+                })->all();
+            })->sortBy([['day_of_week', 'asc'], ['start_period', 'asc']])->values();
+    }
 
     public function teacher(): BelongsTo
     {

@@ -1,38 +1,50 @@
 @extends('admin.layouts.app')
 @section('title', 'Theo dõi điểm danh')
-@section('page-title', 'THEO DÕI ĐIỂM DANH')
 
 @section('content')
-    @include('shared.flash')
-    @include('admin.records.filters', ['report' => 'attendance'])
-    <div class="row g-2 mb-3">
-        @foreach (\App\Models\StudentAttendance::STATUS_LABELS as $value => $label)
-            <div class="col-6 col-md-3">
-                <div class="card card-body">
-                    <span class="text-secondary">{{ $label }}</span>
-                    <strong class="fs-4">{{ $summary->get($value, 0) }}</strong>
-                </div>
+    <form class="row g-2 align-items-end mb-3" action="{{ route('admin.attendance.index') }}">
+        <label class="col-sm">Lớp
+            <select class="form-select" name="class_id" required>
+                <option value="">Chọn lớp</option>
+                @foreach ($classes as $class)
+                    <option value="{{ $class->id }}" @selected($selectedClass?->id === $class->id)>{{ $class->class_code }} · {{ $class->class_name }}</option>
+                @endforeach
+            </select>
+        </label>
+        <label class="col-sm">Ngày
+            <input type="date" class="form-control" name="date" value="{{ $filters['date'] ?? '' }}">
+        </label>
+        <div class="col-sm-auto d-flex gap-2"><button class="btn btn-primary">Xem sinh viên vắng</button><a class="btn btn-outline-secondary text-nowrap" href="{{ route('admin.attendance.index', array_filter(['class_id' => $selectedClass?->id])) }}" title="Xóa bộ lọc">Đặt lại</a></div>
+    </form>
+    @if ($selectedClass)
+        <section class="card">
+            <div class="card-header bg-white">
+                <h2 class="h6 mb-0">Sinh viên vắng · {{ $selectedClass->class_code }}</h2>
             </div>
-        @endforeach
-    </div>
-    <div class="card">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light"><tr><th>Ngày</th><th>Tiết</th><th>Sinh viên</th><th>Lớp</th><th>Môn</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead>
-                <tbody>
-                    @forelse ($records as $record)
-                        <tr>
-                            <td>{{ $record->session_date->format('d/m/Y') }}</td><td>{{ $record->start_period }}</td>
-                            <td><a href="{{ route('admin.students.show', $record->student) }}">{{ $record->student->student_code }} · {{ $record->student->user->name }}</a></td>
-                            <td>{{ $record->student->schoolClass->class_code }}</td><td>{{ $record->subject->subject_name }}</td>
-                            <td>{{ \App\Models\StudentAttendance::STATUS_LABELS[$record->status] }}</td><td>{{ $record->note ?? '—' }}</td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="7" class="text-center text-secondary py-3">Chưa có dữ liệu điểm danh phù hợp.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </div>
-    <div class="mt-3">{{ $records->links('pagination::bootstrap-5') }}</div>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr><th scope="col">Ngày</th><th scope="col">Tiết</th><th scope="col">Sinh viên vắng</th><th scope="col">Môn học</th><th scope="col">Trạng thái</th><th scope="col">Lý do</th></tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($records as $record)
+                            <tr>
+                                <td>{{ $record->session_date->format('d/m/Y') }}</td>
+                                <td>{{ $record->start_period }}</td>
+                                <td>{{ $record->student->student_code }} · {{ $record->student->user->name }}</td>
+                                <td>{{ $record->subject->subject_name }}</td>
+                                <td>{{ \App\Models\StudentAttendance::STATUS_LABELS[$record->status] }}</td>
+                                <td>{{ filled($record->note) ? $record->note : 'Chưa ghi lý do' }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="6" class="text-center text-secondary py-3">Chưa có bản ghi vắng trong khoảng đã chọn.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <div class="mt-3">{{ $records->links('pagination::bootstrap-5') }}</div>
+    @else
+        <p class="text-secondary">Chọn lớp để xem các trường hợp vắng đã được giảng viên ghi nhận.</p>
+    @endif
 @endsection

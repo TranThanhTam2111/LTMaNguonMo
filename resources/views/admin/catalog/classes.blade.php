@@ -8,6 +8,7 @@
         <form class="d-flex gap-2" action="{{ route('admin.classes.index') }}">
             <input class="form-control" name="keyword" value="{{ $keyword }}" placeholder="Mã hoặc tên lớp" aria-label="Tìm lớp học">
             <button class="btn btn-outline-primary text-nowrap">Tìm</button>
+            <a class="btn btn-outline-secondary text-nowrap" href="{{ route('admin.classes.index') }}" title="Xóa bộ lọc">Đặt lại</a>
         </form>
         <a class="btn btn-primary" href="{{ route('admin.classes.create') }}">Thêm lớp</a>
     </div>

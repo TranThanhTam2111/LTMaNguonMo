@@ -92,6 +92,12 @@
                     </div>
 
                     <div class="col-md-6 mb-3">
+                        <label class="form-label" for="student-cohort">Niên khóa</label>
+                        <input class="form-control" id="student-cohort" name="cohort" maxlength="9"
+                            placeholder="VD: 2026-2030" value="{{ old('cohort', $student->cohort) }}">
+                    </div>
+
+                    <div class="col-md-6 mb-3">
                         <label class="form-label fw-semibold">Ngày sinh</label>
                         <input type="date" name="date_of_birth"
                             class="form-control"

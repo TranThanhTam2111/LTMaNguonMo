@@ -16,6 +16,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\ForeignKeyConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use App\Services\CatalogSearch;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -26,7 +27,7 @@ class CatalogController extends Controller
         $keyword = $request->validate(['keyword' => ['nullable', 'string', 'max:150']])['keyword'] ?? '';
         $classes = SchoolClass::with(['department', 'major', 'teacher.user'])
             ->withCount('students')
-            ->when($keyword !== '', fn ($query) => $query->whereAny(['class_code', 'class_name'], 'like', "%{$keyword}%"))
+            ->when($keyword !== '', fn ($query) => CatalogSearch::apply($query, $keyword, ['class_code', 'class_name']))
             ->orderBy('class_code')->paginate(20)->withQueryString();
 
         return view('admin.catalog.classes', compact('classes', 'keyword'));
@@ -88,7 +89,7 @@ class CatalogController extends Controller
     {
         $keyword = $request->validate(['keyword' => ['nullable', 'string', 'max:150']])['keyword'] ?? '';
         $subjects = Subject::with('major')
-            ->when($keyword !== '', fn ($query) => $query->whereAny(['subject_code', 'subject_name'], 'like', "%{$keyword}%"))
+            ->when($keyword !== '', fn ($query) => CatalogSearch::apply($query, $keyword, ['subject_code', 'subject_name']))
             ->orderBy('subject_code')->paginate(20)->withQueryString();
 
         return view('admin.catalog.subjects', compact('subjects', 'keyword'));
@@ -109,10 +110,31 @@ class CatalogController extends Controller
             'subject_name' => ['required', 'string', 'max:150'],
             'major_id' => ['required', 'integer', 'exists:majors,id'],
             'credits' => ['required', 'integer', 'between:1,255'],
+            'credit_type' => ['sometimes', 'nullable', Rule::in(['theory', 'practice'])],
+            'theory_credits' => ['sometimes', 'nullable', 'integer', 'between:0,255'],
+            'practice_credits' => ['sometimes', 'nullable', 'integer', 'between:0,255'],
             'description' => ['nullable', 'string', 'max:5000'],
         ]);
 
-        ($subject ?? new Subject)->fill($data)->save();
+        DB::transaction(function () use ($data, $subject): void {
+            $subject ??= new Subject;
+            if ($subject->exists) {
+                $subject = Subject::lockForUpdate()->findOrFail($subject->id);
+            }
+            $subject->fill(\Illuminate\Support\Arr::except($data, ['credit_type']));
+            $creditType = $data['credit_type'] ?? null;
+            if ($creditType !== null) {
+                $subject->theory_credits = $creditType === 'theory' ? $subject->credits : 0;
+                $subject->practice_credits = $creditType === 'practice' ? $subject->credits : 0;
+            }
+            if (($subject->theory_credits !== null || $subject->practice_credits !== null)
+                && array_sum($subject->creditComponents()) !== (int) $subject->credits) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'credits' => 'Số tín chỉ cần khớp với phân bổ hiện tại. Chọn một loại môn nếu muốn đổi toàn bộ tín chỉ sang loại đó.',
+                ]);
+            }
+            $subject->save();
+        }, 3);
 
         return to_route('admin.subjects.index')->with('success', 'Đã lưu môn học.');
     }
@@ -128,6 +150,9 @@ class CatalogController extends Controller
                     || StudentGrade::where('subject_id', $subject->id)->exists()) {
                     return false;
                 }
+
+                DB::table('subject_prerequisites')->where('subject_id', $lockedSubject->id)
+                    ->orWhere('prerequisite_id', $lockedSubject->id)->delete();
 
                 return (bool) $lockedSubject->delete();
             });

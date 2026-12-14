@@ -14,6 +14,7 @@
                 @endforeach
             </select>
             <button class="btn btn-outline-primary text-nowrap">Tìm</button>
+            <a class="btn btn-outline-secondary text-nowrap" href="{{ route('admin.accounts.index') }}" title="Xóa bộ lọc">Đặt lại</a>
         </form>
         <a class="btn btn-primary" href="{{ route('admin.accounts.create') }}">Tạo tài khoản</a>
     </div>

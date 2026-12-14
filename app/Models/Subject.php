@@ -13,8 +13,18 @@ class Subject extends Model
         'subject_code',
         'subject_name',
         'credits',
+        'theory_credits',
+        'practice_credits',
         'description',
     ];
+
+    public function creditComponents(): array
+    {
+        return array_filter([
+            'theory' => (int) $this->theory_credits,
+            'practice' => (int) $this->practice_credits,
+        ]);
+    }
 
     // Một môn học thuộc một ngành
     public function major(): BelongsTo

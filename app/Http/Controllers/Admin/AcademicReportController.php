@@ -3,37 +3,35 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\CourseOffering;
-use App\Models\GradeWeight;
-use App\Models\Schedule;
 use App\Models\SchoolClass;
 use App\Models\StudentAttendance;
 use App\Models\StudentGrade;
+use App\Models\Student;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use App\Services\CatalogSearch;
 
 class AcademicReportController extends Controller
 {
     public function attendance(Request $request): View
     {
         $filters = $request->validate([
-            'keyword' => ['nullable', 'string', 'max:150'],
             'class_id' => ['nullable', 'integer', 'exists:school_classes,id'],
             'date' => ['nullable', 'date_format:Y-m-d'],
         ]);
-        $query = $this->filterStudent(StudentAttendance::query(), $filters);
-        if (isset($filters['date'])) {
-            $query->where('session_date', $filters['date']);
-        }
-        $summary = (clone $query)->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
-        $records = $query->with(['student.user', 'student.schoolClass', 'subject'])
-            ->latest('session_date')->latest('id')->paginate(25)->withQueryString();
         $classes = SchoolClass::orderBy('class_code')->get();
+        $selectedClass = $classes->firstWhere('id', $filters['class_id'] ?? null);
+        $records = null;
+        if ($selectedClass !== null) {
+            $records = $this->filterStudent(StudentAttendance::query(), $filters)
+                ->whereIn('status', ['absent', 'excused'])
+                ->when(isset($filters['date']), fn ($query) => $query->where('session_date', $filters['date']))
+                ->with(['student.user', 'subject'])
+                ->latest('session_date')->latest('id')->paginate(25)->withQueryString();
+        }
 
-        return view('admin.records.attendance', compact('records', 'summary', 'classes', 'filters'));
+        return view('admin.records.attendance', compact('records', 'classes', 'selectedClass', 'filters'));
     }
 
     public function grades(Request $request): View
@@ -41,57 +39,56 @@ class AcademicReportController extends Controller
         $filters = $request->validate([
             'keyword' => ['nullable', 'string', 'max:150'],
             'class_id' => ['nullable', 'integer', 'exists:school_classes,id'],
+            'student_id' => ['nullable', 'integer', 'exists:students,id'],
             'semester' => ['nullable', 'string', 'max:50'],
         ]);
-        $query = $this->filterStudent(StudentGrade::query(), $filters);
-        if (isset($filters['semester'])) {
-            $query->where('semester', $filters['semester']);
-        }
-        $average = (clone $query)->avg('overall_score');
-        $records = $query->with(['student.user', 'student.schoolClass', 'subject'])
-            ->latest('updated_at')->latest('id')->paginate(25)->withQueryString();
         $classes = SchoolClass::orderBy('class_code')->get();
-        $semesters = StudentGrade::distinct()->orderBy('semester')->pluck('semester');
-        $schedules = Schedule::opened()->with(['schoolClass', 'subject'])->orderBy('id')->get()->unique(fn (Schedule $schedule) => $schedule->class_id.':'.$schedule->subject_id);
+        $allClasses = $request->boolean('all_classes');
+        if ($allClasses) {
+            abort_if(isset($filters['student_id']), 404);
+            $roster = Student::query()->join('users', 'users.id', '=', 'students.user_id')
+                ->select('students.*')->with(['user', 'schoolClass']);
+            CatalogSearch::apply($roster, $filters['keyword'] ?? '', ['students.student_code', 'users.name']);
+            $students = $roster->orderBy('users.name')->orderBy('students.id')->paginate(25)->withQueryString();
 
-        return view('admin.records.grades', compact('records', 'average', 'classes', 'filters', 'semesters', 'schedules'));
-    }
+            return view('admin.records.grades', [
+                'selectedClass' => null, ...compact('classes', 'allClasses', 'students', 'filters'),
+            ]);
+        }
 
-    public function openSchedule(Request $request): RedirectResponse
-    {
-        $data = $request->validate(['schedule_id' => ['required', 'integer', 'exists:schedules,id']]);
+        abort_if(isset($filters['student_id']) && ! isset($filters['class_id']), 404);
+        if (! isset($filters['class_id'])) {
 
-        return to_route('admin.records.grades', $data['schedule_id']);
-    }
+            return view('admin.records.grades', ['classes' => $classes, 'selectedClass' => null]);
+        }
 
-    public function editGrade(StudentGrade $grade): View
-    {
-        $grade->load(['student.user', 'subject']);
-        $midtermShare = GradeWeight::midtermShare($this->gradeOffering($grade)->first(), $grade->semester);
+        $selectedClass = SchoolClass::findOrFail($filters['class_id']);
+        $roster = Student::where('students.class_id', $selectedClass->id);
+        $selectedStudent = isset($filters['student_id'])
+            ? (clone $roster)->with('user')->findOrFail($filters['student_id'])
+            : null;
 
-        return view('admin.records.edit-grade', compact('grade', 'midtermShare'));
-    }
+        if ($selectedStudent === null) {
+            $roster->join('users', 'users.id', '=', 'students.user_id')->select('students.*')->with('user');
+            CatalogSearch::apply($roster, $filters['keyword'] ?? '', ['students.student_code', 'users.name']);
+            $students = $roster->orderBy('students.student_code')->paginate(25)->withQueryString();
 
-    public function updateGrade(Request $request, StudentGrade $grade): RedirectResponse
-    {
-        $scores = $request->validate(array_fill_keys(
-            array_keys(StudentGrade::COMPONENTS),
-            ['present', 'nullable', 'numeric', 'between:0,10', 'decimal:0,2'],
-        ) + ['overall_score' => ['prohibited']]);
-        DB::transaction(function () use ($grade, $scores): void {
-            $offering = $this->gradeOffering($grade)->lockForUpdate()->first();
-            $midtermShare = GradeWeight::midtermShare($offering, $grade->semester);
-            $grade->refresh()->forceFill(array_intersect_key($scores, StudentGrade::COMPONENTS) + [
-                'overall_score' => StudentGrade::overall($scores, $midtermShare),
-            ])->save();
-        });
+            return view('admin.records.grades', compact('classes', 'selectedClass', 'selectedStudent', 'students', 'filters'));
+        }
 
-        return to_route('admin.grades.index', ['semester' => $grade->semester])->with('success', 'Đã cập nhật điểm.');
-    }
+        $query = $selectedStudent->grades();
+        $semesters = (clone $query)->distinct()->orderBy('semester')->pluck('semester');
+        $query->when(isset($filters['semester']), fn ($query) => $query->where('semester', $filters['semester']));
+        $records = $query->with('subject')->orderBy('semester')->orderBy('subject_id')->get();
+        $graded = $records->whereNotNull('overall_score');
+        $credits = $graded->sum('subject.credits');
+        $average = $credits ? $graded->sum(fn ($grade) => $grade->overall_score * $grade->subject->credits) / $credits : null;
+        $pendingSubjects = $selectedStudent->enrollments()->active()->with(['subject', 'courseOffering'])
+            ->whereHas('courseOffering', fn ($offering) => $offering->where('status', 'opened')
+                ->when(isset($filters['semester']), fn ($offering) => $offering->where('registration_semester', $filters['semester'])))
+            ->whereNotIn('subject_id', $records->pluck('subject_id'))->get();
 
-    private function gradeOffering(StudentGrade $grade): Builder
-    {
-        return CourseOffering::where('class_id', $grade->student->class_id)->where('subject_id', $grade->subject_id);
+        return view('admin.records.grades', compact('classes', 'selectedClass', 'selectedStudent', 'records', 'average', 'credits', 'filters', 'semesters', 'pendingSubjects'));
     }
 
     private function filterStudent(Builder $query, array $filters): Builder
@@ -99,13 +96,6 @@ class AcademicReportController extends Controller
         return $query->whereHas('student', function (Builder $student) use ($filters): void {
             if (isset($filters['class_id'])) {
                 $student->where('class_id', $filters['class_id']);
-            }
-            if (isset($filters['keyword'])) {
-                $keyword = '%'.$filters['keyword'].'%';
-                $student->where(function (Builder $student) use ($keyword): void {
-                    $student->where('student_code', 'like', $keyword)
-                        ->orWhereHas('user', fn (Builder $user) => $user->where('name', 'like', $keyword));
-                });
             }
         });
     }

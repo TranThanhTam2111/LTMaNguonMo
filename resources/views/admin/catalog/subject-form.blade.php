@@ -4,6 +4,10 @@
 
 @section('content')
     @include('shared.flash')
+    @php
+        $components = $subject?->creditComponents() ?? [];
+        $selectedType = old('credit_type', count($components) === 1 ? array_key_first($components) : '');
+    @endphp
     <form class="card card-body" method="post" action="{{ $subject ? route('admin.subjects.update', $subject) : route('admin.subjects.store') }}">
         @csrf
         @if ($subject)
@@ -27,6 +31,13 @@
             <label class="col-md-4">Số tín chỉ
                 <input type="number" class="form-control" name="credits" value="{{ old('credits', $subject?->credits ?? 3) }}" min="1" max="255" required>
             </label>
+            <label class="col-md-6">Loại môn
+                <select class="form-select" name="credit_type" @required($subject === null)>
+                    <option value="">{{ count($components) > 1 ? 'Giữ phân bổ lý thuyết và thực hành hiện tại' : 'Chọn loại môn' }}</option>
+                    <option value="theory" @selected($selectedType === 'theory')>Lý thuyết</option>
+                    <option value="practice" @selected($selectedType === 'practice')>Thực hành</option>
+                </select>
+            </label>
             <label class="col-12">Mô tả
                 <textarea name="description" class="form-control" rows="4" maxlength="5000">{{ old('description', $subject?->description) }}</textarea>
             </label>
@@ -36,4 +47,5 @@
             <a class="btn btn-outline-secondary" href="{{ route('admin.subjects.index') }}">Quay lại</a>
         </div>
     </form>
+
 @endsection

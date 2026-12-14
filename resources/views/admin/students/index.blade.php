@@ -50,6 +50,7 @@
                             <th>Họ và tên</th>
                             <th>Lớp</th>
                             <th>Ngành</th>
+                            <th>Niên khóa</th>
                             <th>Email</th>
                             <th class="text-center">Thao tác</th>
                         </tr>
@@ -68,6 +69,7 @@
                                 </td>
                                 <td>{{ $student->schoolClass->class_code ?? 'Chưa có' }}</td>
                                 <td>{{ $student->schoolClass->major->major_name ?? 'Chưa có' }}</td>
+                                <td>{{ $student->cohort ?: 'Chưa có' }}</td>
                                 <td>{{ $student->user->email ?? 'Chưa có' }}</td>
                                 <td>
                                     <a href="{{ url('/admin/students/' . $student->id . '/edit') }}"
@@ -90,7 +92,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="text-center text-muted">
+                                <td colspan="8" class="text-center text-muted">
                                     Không tìm thấy sinh viên nào.
                                 </td>
                             </tr>

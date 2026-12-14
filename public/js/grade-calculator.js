@@ -1,56 +1,41 @@
-const percent = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1, style: 'percent' });
-
 for (const form of document.querySelectorAll('[data-grade-form]')) {
-    const attendanceWeight = Number(form.dataset.attendanceWeight);
-    const examWeight = 100 - attendanceWeight;
+    const weightOptions = JSON.parse(form.dataset.weightOptions);
     const midtermInput = form.querySelector('[data-midterm-share]');
-    const finalInput = form.querySelector('[data-final-share]');
     const midtermWeightLabel = form.querySelector('[data-midterm-weight]');
     const finalWeightLabel = form.querySelector('[data-final-weight]');
     const rows = form.querySelectorAll('[data-grade-row]');
 
-    function currentShare() {
-        if (!midtermInput) {
-            return Number(form.dataset.fixedMidtermShare);
-        }
-
-        return midtermInput.validity.valid ? midtermInput.valueAsNumber : NaN;
+    function currentWeights() {
+        return weightOptions[midtermInput.value || form.dataset.savedShare];
     }
 
-    function updateRow(row, share) {
+    function updateRow(row, [attendanceWeight, midtermWeight, finalWeight]) {
         const scores = [...row.querySelectorAll('[data-grade-component]')].map(input =>
             input.validity.valid ? Math.round(input.valueAsNumber * 100) : NaN
         );
         const [attendance, midterm, final] = scores;
-        const weighted = attendance * attendanceWeight * 100
-            + examWeight * (midterm * share + final * (100 - share));
+        const weighted = attendance * attendanceWeight + midterm * midtermWeight + final * finalWeight;
         row.querySelector('[data-grade-overall]').value = Number.isFinite(weighted)
-            ? (Math.round(weighted / 10000) / 100).toFixed(2)
+            ? (Math.round(weighted / 100000) / 10).toFixed(1)
             : '';
     }
 
     function updateWeights() {
-        const share = currentShare();
-        if (midtermWeightLabel && finalWeightLabel) {
-            midtermWeightLabel.textContent = Number.isFinite(share)
-                ? percent.format(examWeight * share / 10000) : '—';
-            finalWeightLabel.textContent = Number.isFinite(share)
-                ? percent.format(examWeight * (100 - share) / 10000) : '—';
-        }
+        const weights = currentWeights();
+        const [, midtermWeight, finalWeight] = weights;
+        midtermWeightLabel.textContent = `${midtermWeight / 100}%`;
+        finalWeightLabel.textContent = `${finalWeight / 100}%`;
 
         for (const row of rows) {
-            updateRow(row, share);
+            updateRow(row, weights);
         }
     }
 
+    midtermInput.addEventListener('change', updateWeights);
     form.addEventListener('input', event => {
         const input = event.target;
-        if (input === midtermInput || input === finalInput) {
-            const other = input === midtermInput ? finalInput : midtermInput;
-            other.value = input.validity.valid ? 100 - input.valueAsNumber : '';
-            updateWeights();
-        } else if (input.matches('[data-grade-component]')) {
-            updateRow(input.closest('[data-grade-row]'), currentShare());
+        if (input.matches('[data-grade-component]')) {
+            updateRow(input.closest('[data-grade-row]'), currentWeights());
         }
     });
 

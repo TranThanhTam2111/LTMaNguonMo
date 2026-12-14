@@ -25,6 +25,24 @@ class StudentPortalTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_student_cohort_is_preserved_when_admin_changes_the_class(): void
+    {
+        [$student, $other] = $this->classroom();
+        $url = '/admin/students/'.$student->id;
+        $payload = [
+            'name' => $student->user->name,
+            'email' => $student->user->email,
+            'student_code' => $student->student_code,
+            'class_id' => $student->class_id,
+        ];
+        $this->actingAs($this->administrator())->putJson($url, $payload + ['cohort' => '2030-2026'])
+            ->assertUnprocessable()->assertJsonValidationErrors('cohort');
+        $this->put($url, $payload + ['cohort' => '2026-2030'])->assertSessionHasNoErrors();
+        $this->put($url, array_replace($payload, ['class_id' => $other->class_id]))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('students', ['id' => $student->id, 'class_id' => $other->class_id, 'cohort' => '2026-2030']);
+        $this->actingAs($student->user)->get(route('student.profile'))->assertOk()->assertSee('2026-2030');
+    }
+
     public function test_only_students_can_enter_the_portal(): void
     {
         $this->get(route('student.dashboard'))->assertRedirect(route('login'));
@@ -35,6 +53,179 @@ class StudentPortalTest extends TestCase
 
         $this->actingAs(User::factory()->create(['role_id' => Role::create(['name' => 'Student'])->id]))
             ->get(route('student.dashboard'))->assertOk()->assertSee('Tài khoản chưa có hồ sơ sinh viên');
+        $this->get('/admin')->assertForbidden();
+        $this->get('/teacher')->assertForbidden();
+    }
+
+    public function test_room_codes_are_uppercase_and_cannot_be_double_booked(): void
+    {
+        [, , $subject, $otherSubject] = $this->classroom();
+        $old = Schedule::where('subject_id', $subject->id)->firstOrFail();
+        $old->update(['room' => ' a201 ']);
+        $other = Schedule::where('subject_id', $otherSubject->id)->firstOrFail();
+        $teacher = $other->teacher;
+        $secondTeacher = Teacher::create([
+            'user_id' => User::factory()->create(['role_id' => $teacher->user->role_id])->id,
+            'department_id' => $teacher->department_id, 'teacher_code' => 'GV02',
+        ]);
+        $payload = $other->getAttributes();
+        $payload = array_replace($payload, [
+            'teacher_id' => $secondTeacher->id, 'room' => 'a201', 'start_time' => '07:00', 'end_time' => '08:40',
+        ]);
+        $this->actingAs($this->administrator())->get(route('admin.schedules.index'))->assertOk()
+            ->assertSee(route('admin.schedules.create'))->assertSee(route('admin.schedules.edit', $other))
+            ->assertDontSee('id="scheduleForm"', false);
+        $this->get(route('admin.schedules.edit', $other))->assertOk()->assertSee('Sửa lịch học')->assertSee('ROOM-B (lịch cũ)');
+        $this->get(route('admin.schedules.create'))->assertOk()->assertSee('id="scheduleForm"', false)
+            ->assertSee('value="A101"', false)->assertSee('value="B210"', false)->assertDontSee('bi-check2-circle');
+        $newPlan = array_replace($payload, ['type' => 'theory', 'semester' => 'HK1', 'starts_on' => '2026-12-14']);
+        $this->postJson(route('admin.schedules.store'), array_replace($newPlan, ['room' => 'A200']))
+            ->assertUnprocessable()->assertJsonValidationErrors('room');
+        $this->putJson(route('admin.schedules.update', $other), $payload)->assertUnprocessable()->assertJsonValidationErrors('room');
+        $this->postJson(route('admin.schedules.store'), $newPlan)->assertUnprocessable()->assertJsonValidationErrors('room');
+        $this->put(route('admin.schedules.update', $other), array_replace($payload, ['day_of_week' => 3]))
+            ->assertSessionHasNoErrors();
+        $this->assertSame('A201', $other->fresh()->room);
+    }
+
+    public function test_schedule_uses_the_credit_component_defined_in_the_subject_catalog(): void
+    {
+        [$student, , $subject] = $this->classroom();
+        $schedule = Schedule::where('subject_id', $subject->id)->firstOrFail();
+        $admin = $this->administrator();
+        $this->actingAs($admin)->patch(route('admin.subjects.update', $subject), [
+            'subject_code' => $subject->subject_code, 'subject_name' => $subject->subject_name,
+            'major_id' => $subject->major_id, 'credits' => 4, 'theory_credits' => 3, 'practice_credits' => 1,
+        ])->assertSessionHasNoErrors();
+        $this->get(route('admin.subjects.index'))->assertOk()->assertSee('<td>4</td>', false)->assertDontSee('3 lý thuyết');
+        $this->get(route('admin.subjects.edit', $subject))->assertOk()->assertDontSee('Môn tiên quyết');
+        $this->get(route('admin.schedules.create'))->assertOk()->assertSee('Lớp học · Loại giờ');
+
+        $data = [
+            'teacher_id' => $schedule->teacher_id, 'class_id' => $student->class_id, 'subject_id' => $subject->id,
+            'semester' => 'HK1', 'starts_on' => '2026-12-15', 'day_of_week' => 3,
+            'start_period' => 1, 'end_period' => 3, 'type' => 'practice', 'room' => 'A101',
+            'component_credits' => 4, 'auto_component' => 1,
+        ];
+        $this->put(route('admin.schedules.update', $schedule), $data)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('schedules', ['id' => $schedule->id, 'type' => 'practice', 'component_credits' => 1, 'total_periods' => 30]);
+    }
+
+    public function test_dated_schedule_generates_real_sessions_and_teacher_attendance(): void
+    {
+        [$student, , $subject, $otherSubject] = $this->classroom();
+        $legacy = Schedule::where('subject_id', $subject->id)->firstOrFail();
+        Schedule::where('subject_id', $otherSubject->id)->update(['day_of_week' => 5]);
+        $teacher = $legacy->teacher->user;
+        $student->enrollments()->create(['subject_id' => $subject->id]);
+        CourseOffering::create(['class_id' => $student->class_id, 'subject_id' => $subject->id, 'status' => CourseOffering::OPENED]);
+        $payload = [
+            'teacher_id' => $legacy->teacher_id, 'class_id' => $legacy->class_id, 'subject_id' => $subject->id,
+            'semester' => 'HK1', 'type' => 'theory', 'starts_on' => '2026-12-15', 'component_credits' => 1,
+            'day_of_week' => 2, 'start_period' => 1, 'end_period' => 4, 'room' => 'B101',
+            'excluded_dates' => '2026-12-28',
+        ];
+        $admin = $this->administrator();
+        $edit = route('admin.schedules.update', $legacy);
+        $this->actingAs($admin)->put($edit, $payload)->assertSessionHasNoErrors();
+        $this->putJson($edit, $payload + ['second' => ['day_of_week' => 4]])
+            ->assertUnprocessable()->assertJsonValidationErrors('second');
+        $legacy->refresh();
+        $this->assertSame(15, (int) $legacy->total_periods);
+        $this->assertSame('2027-01-18', $legacy->ends_on);
+        $this->assertSame(4, $legacy->sessions()->count());
+        $last = $legacy->sessions()->latest('session_date')->firstOrFail();
+        $this->assertSame(3, (int) $last->end_period);
+        $this->assertSame('09:00', substr($last->end_time, 0, 5));
+        $this->put($edit, $payload)->assertSessionHasNoErrors();
+        $this->assertSame($last->id, $legacy->sessions()->latest('session_date')->value('id'));
+        $this->postJson(route('admin.schedules.store'), array_replace($payload, ['subject_id' => $otherSubject->id]))
+            ->assertUnprocessable()->assertJsonValidationErrors('room');
+        $practice = array_replace($payload, ['type' => 'practice', 'subject_id' => $otherSubject->id, 'starts_on' => '2027-02-01']);
+        $this->postJson(route('admin.schedules.store'), $practice)->assertUnprocessable()->assertJsonValidationErrors('room');
+        $practice = array_replace($practice, ['room' => 'A101']);
+        $this->post(route('admin.schedules.store'), $practice)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('schedules', ['type' => 'practice', 'room' => 'A101', 'total_periods' => 30]);
+
+        $this->travelTo(CarbonImmutable::parse('2027-01-18 12:00:00', 'Asia/Ho_Chi_Minh'));
+        $this->actingAs($teacher)->get(route('teacher.schedules.index', ['mode' => 'day', 'date' => '2027-01-18']))
+            ->assertOk()->assertSee('B101')->assertSee('Tiết 1–3');
+        $this->get(route('teacher.attendance.show', $legacy))->assertOk()->assertSee('18/01/2027')->assertDontSee('28/12/2026');
+        $mark = route('teacher.attendance.store', $legacy);
+        $records = [$student->id => ['status' => 'present']];
+        $this->postJson($mark, ['date' => '2026-12-28', 'records' => $records])->assertUnprocessable()->assertJsonValidationErrors('date');
+        $this->post($mark, ['date' => '2027-01-18', 'records' => $records])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('student_attendances', ['student_id' => $student->id, 'schedule_session_id' => $last->id]);
+        $this->actingAs($admin)->putJson($edit, array_replace($payload, ['excluded_dates' => '2027-01-18']))
+            ->assertUnprocessable()->assertJsonValidationErrors('starts_on');
+        $this->actingAs($student->user)->get(route('student.timetable', ['mode' => 'day', 'date' => '2027-01-18']))
+            ->assertOk()->assertSee('B101')->assertSee('Tiết 1–3');
+        $this->travelBack();
+    }
+
+    public function test_registration_checks_schedule_without_a_semester_credit_limit(): void
+    {
+        [$student, , $subject, $otherSubject] = $this->classroom();
+        $schedule = Schedule::where('subject_id', $subject->id)->firstOrFail();
+        $otherSchedule = $schedule->replicate()->fill(['subject_id' => $otherSubject->id]);
+        $otherSchedule->save();
+        DB::table('subject_prerequisites')->insert(['subject_id' => $otherSubject->id, 'prerequisite_id' => $subject->id]);
+        $target = route('student.enrollments.store', $otherSubject);
+        $this->actingAs($student->user)->post(route('student.enrollments.store', $subject))->assertSessionHasNoErrors();
+        $this->postJson($target)->assertUnprocessable()
+            ->assertJsonPath('errors.enrollment.0', 'Môn này trùng lịch với môn bạn đã đăng ký trong học kỳ.');
+        $otherSchedule->update(['day_of_week' => 3]);
+        $subject->update(['credits' => 15]);
+        $otherSubject->update(['credits' => 15]);
+        $this->post($target)->assertSessionHasNoErrors();
+        DB::table('student_grades')->insert([
+            'student_id' => $student->id, 'subject_id' => $subject->id, 'semester' => 'HK trước', 'overall_score' => 5,
+        ]);
+        $this->get(route('student.grades'))->assertOk()->assertSee('GPA tích lũy')->assertSee('1,50');
+    }
+
+    public function test_grade_deadline_history_and_confirmed_exam_exclusion(): void
+    {
+        [$student, , $subject] = $this->classroom();
+        $schedule = Schedule::where('subject_id', $subject->id)->firstOrFail();
+        $teacher = $schedule->teacher->user;
+        $student->enrollments()->create(['subject_id' => $subject->id]);
+        $offering = CourseOffering::create([
+            'class_id' => $student->class_id, 'subject_id' => $subject->id, 'status' => CourseOffering::OPENED,
+        ]);
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-14 12:00', 'Asia/Ho_Chi_Minh'));
+        $semester = 'HK1';
+        $deadline = route('admin.records.grades.deadline', $schedule);
+        $scores = ['attendance_score' => 8, 'midterm_score' => 7, 'final_score' => 9];
+        $payload = ['semester' => $semester, 'records' => [$student->id => $scores]];
+        $admin = $this->administrator();
+        $this->actingAs($admin)->patch($deadline, ['semester' => $semester, 'entry_deadline' => '2026-12-14T11:59'])
+            ->assertSessionHasNoErrors();
+        $this->actingAs($teacher)->postJson(route('teacher.records.grades.store', $schedule), $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors('semester');
+        $this->actingAs($admin)->patch($deadline, ['semester' => $semester, 'entry_deadline' => null])->assertSessionHasNoErrors();
+        $this->actingAs($teacher)->post(route('teacher.records.grades.store', $schedule), $payload)->assertSessionHasNoErrors();
+        $grade = StudentGrade::firstOrFail();
+        $this->assertDatabaseHas('grade_changes', ['student_grade_id' => $grade->id, 'user_id' => $teacher->id]);
+        $this->actingAs($admin)->get(route('admin.records.grades.deadline.show', $schedule))->assertOk()->assertSee('Hạn nhập điểm');
+        $this->patchJson("/admin/grades/{$grade->id}", $scores)->assertNotFound();
+        $this->postJson("/admin/schedules/{$schedule->id}/grades", $payload)->assertNotFound();
+
+        $exclude = route('teacher.attendance.exam-exclusion', [$schedule, $student]);
+        $this->actingAs($teacher)->patchJson($exclude, ['excluded' => true])->assertUnprocessable();
+        $this->post(route('teacher.attendance.store', $schedule), [
+            'date' => '2026-12-14', 'records' => [$student->id => ['status' => 'absent', 'note' => 'Nghỉ ốm']],
+        ])->assertSessionHasNoErrors();
+        $this->get(route('teacher.attendance.show', $schedule))->assertOk()->assertSee('Xác nhận cấm thi');
+        $this->patch($exclude, ['excluded' => true])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->get(route('admin.attendance.index'))->assertOk()->assertDontSee('Nghỉ ốm');
+        $this->get(route('admin.attendance.index', ['class_id' => $student->class_id]))
+            ->assertOk()->assertSee($student->student_code)->assertSee('Nghỉ ốm');
+        $this->assertDatabaseHas('exam_exclusions', ['course_offering_id' => $offering->id, 'student_id' => $student->id]);
+        $this->actingAs($student->user)->get(route('student.attendance'))->assertOk()->assertSee('Giảng viên đã xác nhận cấm thi.');
+        $this->actingAs($teacher)->patch($exclude, ['excluded' => false])->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('exam_exclusions', 0);
+        $this->travelBack();
     }
 
     public function test_admin_can_open_a_student_and_see_only_their_enrolled_schedule(): void
@@ -92,6 +283,50 @@ class StudentPortalTest extends TestCase
         ]);
     }
 
+    public function test_teacher_can_view_and_update_only_their_own_personal_profile(): void
+    {
+        [$student, , $subject] = $this->classroom();
+        $teacher = Schedule::where('subject_id', $subject->id)->firstOrFail()->teacher;
+        $this->actingAs($student->user)->get(route('teacher.profile'))->assertForbidden();
+        $this->actingAs($teacher->user)->get(route('teacher.profile'))
+            ->assertOk()->assertSee('Thông tin cá nhân')->assertSee($teacher->teacher_code);
+        $this->patch(route('teacher.profile.update'), [
+            'name' => 'Giảng viên mẫu',
+            'phone' => '0901112233',
+            'gender' => null,
+            'date_of_birth' => null,
+            'address' => null,
+            'user_id' => $student->user_id,
+            'department_id' => 999,
+        ])->assertRedirect(route('teacher.profile'));
+        $this->assertDatabaseHas('teachers', [
+            'id' => $teacher->id, 'user_id' => $teacher->user_id,
+            'department_id' => $teacher->department_id, 'phone' => '0901112233',
+        ]);
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $profile = [
+            'name' => 'Giảng viên mẫu', 'phone' => '0901112233',
+            'gender' => null, 'date_of_birth' => null, 'address' => null,
+        ];
+        $image = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP9sAAAAASUVORK5CYII=');
+        $photo = fn () => \Illuminate\Http\UploadedFile::fake()->createWithContent('avatar.png', $image);
+        $this->patch(route('teacher.profile.update'), $profile + ['photo' => $photo()])->assertSessionHasNoErrors();
+        $firstPhoto = $teacher->user->fresh()->profile_photo_path;
+        \Illuminate\Support\Facades\Storage::disk('local')->assertExists($firstPhoto);
+        $this->actingAs(auth()->user()->fresh())->get(route('profile.photo'))->assertOk();
+        $this->patch(route('teacher.profile.update'), $profile + ['photo' => $photo()])->assertSessionHasNoErrors();
+        \Illuminate\Support\Facades\Storage::disk('local')->assertMissing($firstPhoto);
+        $this->actingAs($student->user)->get(route('profile.photo'))->assertNotFound();
+        $this->patch(route('student.profile.update'), array_replace($profile, ['name' => $student->user->name, 'phone' => null, 'photo' => $photo()]))
+            ->assertSessionHasNoErrors();
+        $this->actingAs(auth()->user()->fresh())->get(route('profile.photo'))->assertOk();
+        $this->actingAs($teacher->user);
+
+        $this->assertSame('Giảng viên mẫu', $teacher->user->fresh()->name);
+        $this->assertNull($student->fresh()->phone);
+        $this->get(route('student.profile'))->assertForbidden();
+    }
+
     public function test_profile_and_password_updates_apply_only_to_the_current_user(): void
     {
         [$student, $other] = $this->classroom();
@@ -126,6 +361,7 @@ class StudentPortalTest extends TestCase
         ]);
         DB::table('student_grades')->insert([
             ['student_id' => $student->id, 'subject_id' => $subject->id, 'semester' => 'HK1', 'overall_score' => 9.5],
+            ['student_id' => $student->id, 'subject_id' => $subject->id, 'semester' => 'HK2', 'overall_score' => 7.5],
             ['student_id' => $other->id, 'subject_id' => $otherSubject->id, 'semester' => 'HK1', 'overall_score' => 4.3],
         ]);
         $classNotice = DB::table('student_notices')->insertGetId([
@@ -139,7 +375,9 @@ class StudentPortalTest extends TestCase
         ]);
         $this->actingAs($student->user)
             ->get(route('student.attendance'))->assertOk()->assertSee('100,0%')->assertDontSee($otherSubject->subject_name);
-        $this->get(route('student.grades', ['semester' => 'HK1']))->assertOk()->assertSee('9,50')->assertDontSee($otherSubject->subject_name);
+        $this->get(route('student.grades'))->assertOk()
+            ->assertSeeInOrder(['HK2', '7,50', 'Điểm trung bình học kỳ', 'HK1', '9,50', 'Điểm trung bình học kỳ'])
+            ->assertDontSee('Chọn học kỳ')->assertDontSee($otherSubject->subject_name);
         $this->get(route('student.notices'))->assertOk()->assertSee('Thông báo đúng lớp')->assertDontSee('Thông báo riêng')->assertDontSee('Thông báo tương lai');
         $this->get(route('student.notices.show', $classNotice))->assertOk()->assertSee('Nội dung thuộc lớp.');
         $this->get(route('student.notices.show', $privateNotice))->assertNotFound();
@@ -174,6 +412,10 @@ class StudentPortalTest extends TestCase
         $this->patch($decision, ['status' => 'opened'])->assertSessionHasNoErrors();
         $this->actingAs($student->user)->get($timetable)->assertOk()->assertSee('ROOM-A');
         $this->actingAs($admin)->patch($decision, ['status' => 'cancelled'])->assertSessionHasNoErrors();
+        $this->get(route('admin.enrollments.index', ['keyword' => $subject->subject_code]))
+            ->assertOk()->assertDontSee($subject->subject_name);
+        $this->get(route('admin.enrollments.index', ['keyword' => $subject->subject_code, 'status' => CourseOffering::CANCELLED]))
+            ->assertOk()->assertSee($subject->subject_name);
         $this->actingAs($student->user)->get($timetable)->assertOk()->assertDontSee('ROOM-A');
         $this->get(route('student.enrollments'))->assertOk()->assertSee('Đã hủy lớp');
         $this->postJson($register)->assertUnprocessable()->assertJsonValidationErrors('enrollment');
@@ -266,28 +508,34 @@ class StudentPortalTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $semester = 'HK1 2026–2027';
+        $schedule->update(['semester' => $semester]);
+        $this->get(route('teacher.records.grades', ['schedule' => $schedule, 'semester' => 'HK-khac']))
+            ->assertOk()->assertSee($semester)->assertDontSee('Mở bảng điểm');
+        $this->postJson(route('teacher.records.grades.store', $schedule), [
+            'semester' => 'HK-khac', 'records' => [$student->id => ['midterm_score' => 8]],
+        ])->assertUnprocessable()->assertJsonValidationErrors('semester');
         $this->get(route('teacher.records.grades', ['schedule' => $schedule, 'semester' => $semester]))
             ->assertOk()->assertSee('Lưu điểm');
         $this->postJson(route('teacher.records.grades.store', $schedule), [
             'semester' => $semester, 'records' => [$student->id => ['overall_score' => 9]],
         ])->assertUnprocessable()->assertJsonValidationErrors('records.'.$student->id);
         $this->postJson(route('teacher.records.grades.store', $schedule), [
-            'semester' => $semester, 'midterm_share' => 101, 'records' => [$student->id => ['midterm_score' => 10]],
+            'semester' => $semester, 'midterm_share' => 55, 'records' => [$student->id => ['midterm_score' => 10]],
         ])->assertUnprocessable()->assertJsonValidationErrors('midterm_share');
         $this->post(route('teacher.records.grades.store', $schedule), [
             'semester' => $semester, 'midterm_share' => 50,
             'records' => [$student->id => ['attendance_score' => 7, 'midterm_score' => 10, 'final_score' => 9]],
         ])->assertSessionHasNoErrors();
         $grade = StudentGrade::firstOrFail();
-        $this->assertEquals(9.25, $grade->overall_score);
+        $this->assertEquals(9.2, $grade->overall_score);
         $this->post(route('teacher.records.grades.store', $schedule), [
             'semester' => $semester, 'midterm_share' => 40, 'records' => [$student->id => []],
         ])->assertSessionHasNoErrors();
-        $this->assertEquals(9.16, $grade->fresh()->overall_score);
+        $this->assertEquals(9.1, $grade->fresh()->overall_score);
         $this->get(route('teacher.records.grades', ['schedule' => $schedule, 'semester' => $semester]))
-            ->assertOk()->assertSee('36%')->assertSee('54%')->assertSee('readonly', false);
+            ->assertOk()->assertSee('30%')->assertSee('60%')->assertSee('readonly', false);
         $this->get(route('teacher.records.grades', $schedule))
-            ->assertOk()->assertSee('36%')->assertSee('readonly', false);
+            ->assertOk()->assertSee('60%')->assertSee('readonly', false);
 
         $unassigned = User::factory()->create(['role_id' => $teacher->role_id]);
         $this->actingAs($unassigned)->get(route('teacher.attendance.show', $schedule))->assertNotFound();
@@ -296,21 +544,21 @@ class StudentPortalTest extends TestCase
         ])->assertNotFound();
 
         $this->actingAs($student->user)->get(route('student.attendance'))->assertOk()->assertSee('Có mặt');
-        $this->get(route('student.grades'))->assertOk()->assertSee('9,16');
-        $this->actingAs($this->administrator())->get(route('admin.attendance.index', ['date' => $date]))->assertOk()->assertSee('SVA');
-        $this->get(route('admin.grades.index', ['semester' => $semester]))->assertOk()->assertSee('9,16');
-        $this->get(route('admin.grades.edit', $grade))->assertOk()->assertSee('Lưu điểm');
-        $this->patchJson(route('admin.grades.update', $grade), [
-            'attendance_score' => 10, 'midterm_score' => 8, 'final_score' => 9, 'overall_score' => 10,
-        ])->assertUnprocessable()->assertJsonValidationErrors('overall_score');
-        $this->patch(route('admin.grades.update', $grade), [
-            'attendance_score' => 10, 'midterm_score' => 8, 'final_score' => 9,
-        ])->assertSessionHasNoErrors();
-        $this->assertEquals(8.74, $grade->fresh()->overall_score);
-        $this->patch(route('admin.grades.update', $grade), [
-            'attendance_score' => 10, 'midterm_score' => 8, 'final_score' => null,
-        ])->assertSessionHasNoErrors();
-        $this->assertNull($grade->fresh()->overall_score);
+        $this->get(route('student.grades'))->assertOk()->assertSee('9,10');
+        $this->actingAs($this->administrator())->get(route('admin.attendance.index', ['date' => $date, 'class_id' => $student->class_id]))
+            ->assertOk()->assertDontSee('SVA');
+        $this->get(route('admin.grades.index', ['semester' => $semester]))
+            ->assertOk()->assertSee('Chọn lớp để xem điểm')->assertDontSee('9,10');
+        $this->get(route('admin.grades.index', ['class_id' => $student->class_id]))
+            ->assertOk()->assertSee($student->student_code)->assertDontSee('Tổng kết');
+        $this->get(route('admin.grades.index', ['all_classes' => 1, 'keyword' => $other->student_code]))
+            ->assertOk()->assertSee($other->student_code)->assertDontSee($student->student_code);
+        $this->get(route('admin.grades.index', ['class_id' => $student->class_id, 'student_id' => $student->id, 'semester' => $semester]))
+            ->assertOk()->assertSee('9,1')->assertDontSee('Sửa điểm')->assertDontSee('Nhập điểm');
+        $this->get(route('admin.grades.index', ['class_id' => $other->class_id, 'student_id' => $student->id]))
+            ->assertNotFound();
+        $this->get(route('admin.grades.index', ['class_id' => $other->class_id, 'semester' => $semester]))
+            ->assertOk()->assertDontSee('9,10');
         $this->travelBack();
     }
 

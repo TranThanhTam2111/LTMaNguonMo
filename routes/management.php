@@ -30,11 +30,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:Admin'])->grou
 
     Route::get('/attendance', [AcademicReportController::class, 'attendance'])->name('attendance.index');
     Route::get('/grades', [AcademicReportController::class, 'grades'])->name('grades.index');
-    Route::get('/grades/schedule', [AcademicReportController::class, 'openSchedule'])->name('grades.schedule');
-    Route::get('/grades/{grade}/edit', [AcademicReportController::class, 'editGrade'])->name('grades.edit');
-    Route::patch('/grades/{grade}', [AcademicReportController::class, 'updateGrade'])->name('grades.update');
-    Route::get('/schedules/{schedule}/grades', [ScheduleRecordsController::class, 'grades'])->name('records.grades');
-    Route::post('/schedules/{schedule}/grades', [ScheduleRecordsController::class, 'saveGrades'])->name('records.grades.store');
+    Route::get('/schedules/{schedule}/grade-deadline', [ScheduleRecordsController::class, 'gradeDeadline'])->name('records.grades.deadline.show');
+    Route::patch('/schedules/{schedule}/grade-deadline', [ScheduleRecordsController::class, 'setGradeDeadline'])->name('records.grades.deadline');
 
     Route::get('/notices', [NoticeController::class, 'index'])->name('notices.index');
     Route::get('/notices/create', [NoticeController::class, 'form'])->name('notices.create');

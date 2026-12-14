@@ -11,6 +11,7 @@ use Closure;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use App\Services\CatalogSearch;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -26,7 +27,7 @@ class AccountController extends Controller
         $keyword = $filters['keyword'] ?? '';
         $roleId = $filters['role_id'] ?? null;
         $accounts = User::with('role')
-            ->when($keyword !== '', fn ($query) => $query->whereAny(['name', 'email', 'username'], 'like', "%{$keyword}%"))
+            ->when($keyword !== '', fn ($query) => CatalogSearch::apply($query, $keyword, ['name', 'email', 'username']))
             ->when($roleId !== null, fn ($query) => $query->where('role_id', $roleId))
             ->orderBy('name')->orderBy('id')->paginate(20)->withQueryString();
 

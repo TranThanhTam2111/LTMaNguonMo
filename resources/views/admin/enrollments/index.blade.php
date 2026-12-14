@@ -1,6 +1,5 @@
 @extends('admin.layouts.app')
 @section('title', 'Xét mở lớp học phần')
-@section('page-title', 'XÉT MỞ LỚP HỌC PHẦN')
 
 @section('content')
     @include('shared.flash')
@@ -18,13 +17,13 @@
         </div>
         <div class="col-sm-6 col-xl-3">
             <select class="form-select" name="status" aria-label="Trạng thái">
-                <option value="">Tất cả trạng thái</option>
+                <option value="">Đang nhận đăng ký và đã mở</option>
                 @foreach (\App\Models\CourseOffering::STATUS_LABELS as $value => $label)
                     <option value="{{ $value }}" @selected($value === $status)>{{ $label }}</option>
                 @endforeach
             </select>
         </div>
-        <div class="col-auto"><button class="btn btn-primary">Lọc</button></div>
+        <div class="col-auto d-flex gap-2"><button class="btn btn-primary">Lọc</button><a class="btn btn-outline-secondary text-nowrap" href="{{ route('admin.enrollments.index') }}" title="Xóa bộ lọc">Đặt lại</a></div>
     </form>
     @forelse ($classes->getCollection()->groupBy('department_id') as $departmentClasses)
         <h2 class="h5 mt-4 mb-3">Khoa {{ $departmentClasses->first()->department_name }}</h2>
@@ -76,7 +75,15 @@
                         <label class="small">Tối đa
                             <input type="number" name="capacity" class="form-control form-control-sm" min="1" max="10000" value="{{ $class->capacity }}" placeholder="Không giới hạn">
                         </label>
-                        <button class="btn btn-outline-secondary btn-sm">Lưu sĩ số</button>
+                        <label class="small">Học kỳ đăng ký
+                            @include('shared.semester-select', [
+                                'name' => 'registration_semester',
+                                'selected' => $class->registration_semester ?? config('academic.registration_semester'),
+                                'required' => true,
+                                'selectClass' => 'form-select form-select-sm',
+                            ])
+                        </label>
+                        <button class="btn btn-outline-secondary btn-sm">Lưu cấu hình lớp</button>
                     </form>
                     <div class="d-flex gap-2">
                         @if ($collecting)

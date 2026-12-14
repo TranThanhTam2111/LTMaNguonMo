@@ -64,6 +64,18 @@ body {
 .portal-navigation a:hover { background: #dbeafe; color: var(--navy); }
 .portal-navigation a[aria-current="page"] { background: #2563eb; color: white; box-shadow: inset .2rem 0 #3b82f6; }
 .portal-navigation a:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
+.portal-navigation-group summary {
+    padding: .62rem .8rem;
+    border-radius: .5rem;
+    font-weight: 600;
+    color: #334155;
+    cursor: pointer;
+}
+.portal-navigation-group summary:hover, .portal-navigation-group[open] summary { background: #e7effc; }
+.portal-navigation-group summary:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
+.portal-navigation-items { display: grid; gap: .2rem; padding: .3rem 0 .25rem .8rem; }
+.portal-navigation-items a { padding-block: .45rem; }
+
 .portal-title {
     margin: 0 0 .65rem;
     font-size: clamp(1.6rem, 4vw, 2.3rem);
@@ -127,4 +139,21 @@ body {
     .portal-shell { grid-template-columns: minmax(0, 1fr); gap: 1rem; padding-top: 1rem; }
     .portal-navigation { flex-direction: row; overflow-x: auto; padding: .3rem; }
     .portal-navigation a { white-space: nowrap; }
+    .portal-navigation-admin { flex-direction: column; overflow: visible; }
+    .portal-navigation-admin a { white-space: normal; }
+}
+
+.personal-profile-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 1.25rem; }
+.personal-profile-photo {
+    display: grid;
+    place-items: center;
+    width: 6rem;
+    height: 6rem;
+    flex: 0 0 6rem;
+    border-radius: 50%;
+    object-fit: cover;
+    background: #dbeafe;
+    color: #1d4ed8;
+    font-size: 2rem;
+    font-weight: 700;
 }

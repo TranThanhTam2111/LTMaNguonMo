@@ -1,28 +1,20 @@
-<form class="row g-2 align-items-end mb-3" action="{{ route('admin.'.$report.'.index') }}">
-    <label class="col-sm">Sinh viên
-        <input class="form-control" name="keyword" value="{{ $filters['keyword'] ?? '' }}" placeholder="Mã SV hoặc họ tên">
-    </label>
+<form class="row g-2 align-items-end mb-3" action="{{ route('admin.grades.index') }}">
     <label class="col-sm">Lớp
         <select class="form-select" name="class_id">
-            <option value="">Tất cả lớp</option>
+            <option value="">Chọn lớp</option>
             @foreach ($classes as $class)
-                <option value="{{ $class->id }}" @selected((string) ($filters['class_id'] ?? '') === (string) $class->id)>{{ $class->class_code }}</option>
+                <option value="{{ $class->id }}" @selected($selectedClass?->id === $class->id)>{{ $class->class_code }} · {{ $class->class_name }}</option>
             @endforeach
         </select>
     </label>
-    @if ($report === 'attendance')
-        <label class="col-sm">Ngày điểm danh
-            <input type="date" class="form-control" name="date" value="{{ $filters['date'] ?? '' }}">
-        </label>
-    @else
-        <label class="col-sm">Học kỳ
-            <select class="form-select" name="semester">
-                <option value="">Tất cả học kỳ</option>
-                @foreach ($semesters as $semester)
-                    <option value="{{ $semester }}" @selected(($filters['semester'] ?? null) === $semester)>{{ $semester }}</option>
-                @endforeach
-            </select>
+    @if ($selectedClass || ($allClasses ?? false))
+        <label class="col-sm">Sinh viên
+            <input class="form-control" name="keyword" value="{{ $filters['keyword'] ?? '' }}" placeholder="Mã SV hoặc họ tên">
         </label>
     @endif
-    <div class="col-sm-auto"><button class="btn btn-primary">Lọc</button></div>
+    <div class="col-sm-auto d-flex gap-2">
+        <button class="btn btn-primary">Xem danh sách</button>
+        <button class="btn btn-outline-primary" name="all_classes" value="1">Tìm tất cả lớp</button>
+        <a class="btn btn-outline-secondary" href="{{ route('admin.grades.index') }}">Đặt lại</a>
+    </div>
 </form>

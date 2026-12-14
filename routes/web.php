@@ -3,6 +3,8 @@ use App\Http\Controllers\Admin\ScheduleController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ScheduleRecordsController;
 use App\Http\Controllers\StudentController;
+use App\Http\Controllers\Teacher\ProfileController;
+use App\Http\Controllers\PersonalPhotoController;
 use App\Models\Department;
 use App\Models\Schedule;
 use App\Models\SchoolClass;
@@ -88,8 +90,11 @@ Route::prefix('teacher')->middleware(['auth', 'role:Teacher'])->group(function (
     });
 
     Route::get('/schedules', [ScheduleRecordsController::class, 'teacherSchedule'])->name('teacher.schedules.index');
+    Route::get('/profile', [ProfileController::class, 'show'])->name('teacher.profile');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('teacher.profile.update');
     Route::get('/schedules/{schedule}/attendance', [ScheduleRecordsController::class, 'attendance'])->name('teacher.attendance.show');
     Route::post('/schedules/{schedule}/attendance', [ScheduleRecordsController::class, 'saveAttendance'])->name('teacher.attendance.store');
+    Route::patch('/schedules/{schedule}/attendance/{student}/exam-exclusion', [ScheduleRecordsController::class, 'setExamExclusion'])->name('teacher.attendance.exam-exclusion');
     Route::get('/schedules/{schedule}/grades', [ScheduleRecordsController::class, 'grades'])->name('teacher.records.grades');
     Route::post('/schedules/{schedule}/grades', [ScheduleRecordsController::class, 'saveGrades'])->name('teacher.records.grades.store');
     Route::get('/grades/{subject?}', [ScheduleRecordsController::class, 'teacherGradeClasses'])->name('teacher.grades.index');
@@ -113,6 +118,8 @@ Route::prefix('teacher')->middleware(['auth', 'role:Teacher'])->group(function (
     })->name('teacher.assignments.index');
 
 });
+
+Route::get('/profile/photo', PersonalPhotoController::class)->middleware('auth')->name('profile.photo');
 
 require __DIR__.'/student.php';
 require __DIR__.'/management.php';

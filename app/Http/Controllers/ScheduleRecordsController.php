@@ -10,6 +10,7 @@ use App\Models\StudentAttendance;
 use App\Models\StudentEnrollment;
 use App\Models\StudentGrade;
 use App\Models\Subject;
+use App\Services\AcademicPolicy;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\View\View;
@@ -34,10 +35,11 @@ class ScheduleRecordsController extends Controller
         $reference = isset($filters['date']) ? CarbonImmutable::parse($filters['date'], $today->timezone) : $today;
         $weekStart = $reference->startOfWeek(CarbonInterface::MONDAY);
         $mode = $filters['mode'] ?? 'week';
-        $schedules = Schedule::where('teacher_id', $teacher->id)
-            ->when($mode === 'day', fn ($query) => $query->where('day_of_week', $reference->dayOfWeekIso + 1))
-            ->with(['schoolClass', 'subject'])
-            ->orderBy('day_of_week')->orderBy('start_period')->get();
+        $schedules = Schedule::calendar(
+            Schedule::where('teacher_id', $teacher->id)->with(['schoolClass', 'subject']),
+            $mode === 'day' ? $reference : $weekStart,
+            $mode === 'day' ? $reference : $weekStart->addDays(6),
+        );
         $offeringStatuses = CourseOffering::whereIn('class_id', $schedules->pluck('class_id'))
             ->whereIn('subject_id', $schedules->pluck('subject_id'))
             ->get()->keyBy(fn (CourseOffering $offering) => $offering->class_id.':'.$offering->subject_id)
@@ -50,15 +52,25 @@ class ScheduleRecordsController extends Controller
     {
         $this->authorizeSchedule($request, $schedule);
         $date = $request->validate(['date' => ['nullable', 'date_format:Y-m-d']])['date'] ?? null;
+        $sessions = $schedule->sessions()->orderBy('session_date')->get()->keyBy('session_date');
+        if ($schedule->starts_on !== null && $date === null) {
+            $date = ($sessions->keys()->filter(fn ($day) => $day <= $this->today()->toDateString())->last()
+                ?? $sessions->keys()->first());
+        }
         $date ??= $this->today()->subDays(($this->today()->dayOfWeekIso + 8 - $schedule->day_of_week) % 7)->toDateString();
         $students = $this->roster($schedule);
-        $validDate = $this->matchesSchedule($date, $schedule);
+        $session = $sessions->get($date);
+        $validDate = $this->matchesSchedule($date, $schedule, $session);
         $records = StudentAttendance::whereIn('student_id', $students->modelKeys())
             ->where('subject_id', $schedule->subject_id)
-            ->where('start_period', $schedule->start_period)->where('session_date', $date)
+            ->where('start_period', $session?->start_period ?? $schedule->start_period)->where('session_date', $date)
             ->get()->keyBy('student_id');
 
-        return view('academic.attendance', compact('schedule', 'students', 'records', 'date', 'validDate'));
+        $offering = $this->gradeOffering($schedule)->firstOrFail();
+        $warnings = AcademicPolicy::absenceWarnings($students->modelKeys(), $schedule->subject_id, $offering->id)->keyBy('student_id');
+        $exclusions = DB::table('exam_exclusions')->where('course_offering_id', $offering->id)->pluck('student_id')->flip();
+
+        return view('academic.attendance', compact('schedule', 'students', 'records', 'date', 'validDate', 'warnings', 'exclusions', 'sessions', 'session'));
     }
 
     public function saveAttendance(Request $request, Schedule $schedule): RedirectResponse
@@ -71,53 +83,126 @@ class ScheduleRecordsController extends Controller
             'records.*.status' => ['nullable', Rule::in(array_keys(StudentAttendance::STATUS_LABELS))],
             'records.*.note' => ['nullable', 'string', 'max:255'],
         ]);
-        if (! $this->matchesSchedule($data['date'], $schedule)) {
-            throw ValidationException::withMessages(['date' => 'Chọn một ngày đã đến và đúng thứ của buổi học.']);
-        }
-
-        $this->validateRoster($schedule, $data['records']);
-        $rows = [];
-        foreach ($data['records'] as $studentId => $record) {
-            if (! empty($record['status'])) {
-                $rows[] = [
-                    'student_id' => $studentId,
-                    'subject_id' => $schedule->subject_id,
-                    'session_date' => $data['date'],
-                    'start_period' => $schedule->start_period,
-                    'status' => $record['status'],
-                    'note' => $record['note'] ?? null,
-                ];
+        DB::transaction(function () use ($schedule, $request, $data): void {
+            $schedule = Schedule::lockForUpdate()->findOrFail($schedule->id);
+            $this->authorizeSchedule($request, $schedule);
+            $session = $schedule->sessions()->where('session_date', $data['date'])->first();
+            if (! $this->matchesSchedule($data['date'], $schedule, $session)) {
+                throw ValidationException::withMessages(['date' => 'Chọn một buổi có trong lịch và đã đến ngày học.']);
             }
-        }
 
-        if ($rows === []) {
-            throw ValidationException::withMessages(['records' => 'Chọn trạng thái cho ít nhất một sinh viên.']);
-        }
+            $this->validateRoster($schedule, $data['records']);
+            $offering = $this->gradeOffering($schedule)->firstOrFail();
+            $rows = [];
+            foreach ($data['records'] as $studentId => $record) {
+                if (! empty($record['status'])) {
+                    $rows[] = [
+                        'student_id' => $studentId,
+                        'subject_id' => $schedule->subject_id,
+                        'course_offering_id' => $offering->id,
+                        'session_date' => $data['date'],
+                        'start_period' => $session?->start_period ?? $schedule->start_period,
+                        'schedule_session_id' => $session?->id,
+                        'status' => $record['status'],
+                        'note' => $record['note'] ?? null,
+                    ];
+                }
+            }
 
-        StudentAttendance::upsert($rows, ['student_id', 'session_date', 'subject_id', 'start_period'], ['status', 'note']);
+            if ($rows === []) {
+                throw ValidationException::withMessages(['records' => 'Chọn trạng thái cho ít nhất một sinh viên.']);
+            }
+
+            StudentAttendance::upsert($rows, ['student_id', 'session_date', 'subject_id', 'start_period'], ['status', 'note', 'course_offering_id', 'schedule_session_id']);
+        }, 3);
 
         return to_route('teacher.attendance.show', ['schedule' => $schedule, 'date' => $data['date']])
             ->with('success', 'Đã lưu điểm danh.');
     }
 
+    public function setExamExclusion(Request $request, Schedule $schedule, Student $student): RedirectResponse
+    {
+        $this->authorizeSchedule($request, $schedule);
+        $this->validateRoster($schedule, [$student->id => []]);
+        $excluded = (bool) $request->validate(['excluded' => ['required', 'boolean']])['excluded'];
+        $offering = $this->gradeOffering($schedule)->firstOrFail();
+        $key = ['course_offering_id' => $offering->id, 'student_id' => $student->id];
+        if ($excluded) {
+            if (AcademicPolicy::absenceWarnings([$student->id], $schedule->subject_id, $offering->id)->isEmpty()) {
+                throw ValidationException::withMessages(['excluded' => 'Sinh viên chưa vượt ngưỡng vắng không phép.']);
+            }
+            DB::table('exam_exclusions')->upsert([$key + [
+                'confirmed_by' => $request->user()->id, 'confirmed_at' => now(),
+            ]], ['course_offering_id', 'student_id'], ['confirmed_by', 'confirmed_at']);
+        } else {
+            DB::table('exam_exclusions')->where($key)->delete();
+        }
+
+        return back()->with('success', $excluded ? 'Đã xác nhận cấm thi.' : 'Đã gỡ cấm thi.');
+    }
+
     public function grades(Request $request, Schedule $schedule): View
     {
         $this->authorizeSchedule($request, $schedule);
-        $semester = $request->validate(['semester' => ['nullable', 'string', 'max:50']])['semester'] ?? null;
         $students = $this->roster($schedule);
         $offering = $this->gradeOffering($schedule)->firstOrFail();
         $records = StudentGrade::where('subject_id', $schedule->subject_id)
             ->whereIn('student_id', $students->modelKeys());
-        $semesters = (clone $records)->distinct()->pluck('semester')
-            ->merge($offering->gradeWeights()->pluck('semester'))->unique()->sort();
-        if ($semester === null && $request->routeIs('teacher.*') && $semesters->count() === 1) {
-            $semester = $semesters->first();
-        }
+        $semester = $this->gradeSemester($schedule, $offering, $records);
         $grades = $semester === null ? collect() : $records->where('semester', $semester)->get()->keyBy('student_id');
         $midtermShare = $semester === null ? GradeWeight::DEFAULT_MIDTERM_SHARE : GradeWeight::midtermShare($offering, $semester);
-        $routePrefix = $request->routeIs('admin.*') ? 'admin' : 'teacher';
+        $deadline = $semester === null ? null : GradeWeight::entryDeadline($offering, $semester);
+        $locked = GradeWeight::isLocked($deadline);
 
-        return view('academic.grades', compact('schedule', 'students', 'grades', 'semester', 'semesters', 'routePrefix', 'midtermShare'));
+        return view('academic.grades', compact('schedule', 'students', 'grades', 'semester', 'midtermShare', 'deadline', 'locked'));
+    }
+
+    private function gradeSemester(Schedule $schedule, CourseOffering $offering, Builder $records): ?string
+    {
+        if ($schedule->semester) {
+            return $schedule->semester;
+        }
+
+        if ($offering->registration_semester && $offering->registration_semester !== 'Học kỳ hiện tại') {
+            return $offering->registration_semester;
+        }
+
+        $semesters = (clone $records)->distinct()->pluck('semester')
+            ->merge($offering->gradeWeights()->pluck('semester'))->unique();
+
+        return $semesters->count() === 1 ? $semesters->first() : null;
+    }
+
+    public function gradeDeadline(Request $request, Schedule $schedule): View
+    {
+        $this->authorizeSchedule($request, $schedule);
+        $offering = $this->gradeOffering($schedule)->firstOrFail();
+        $semester = $request->validate(['semester' => ['nullable', 'string', 'max:50']])['semester']
+            ?? $schedule->semester ?? $offering->registration_semester;
+        $deadlines = $offering->gradeWeights()->whereNotNull('entry_deadline')->orderBy('semester')->get();
+        $deadline = $semester === null ? null : GradeWeight::entryDeadline($offering, $semester);
+
+        return view('admin.schedules.grade-deadline', compact('schedule', 'semester', 'deadline', 'deadlines'));
+    }
+
+    public function setGradeDeadline(Request $request, Schedule $schedule): RedirectResponse
+    {
+        $this->authorizeSchedule($request, $schedule);
+        $data = $request->validate([
+            'semester' => ['required', 'string', 'max:50'],
+            'entry_deadline' => ['present', 'nullable', 'date_format:Y-m-d\TH:i'],
+        ]);
+
+        DB::transaction(function () use ($schedule, $data): void {
+            $offering = $this->gradeOffering($schedule)->lockForUpdate()->firstOrFail();
+            $offering->gradeWeights()->updateOrCreate(['semester' => $data['semester']], [
+                'midterm_share' => GradeWeight::midtermShare($offering, $data['semester']),
+                'entry_deadline' => $data['entry_deadline'] === null ? null : str_replace('T', ' ', $data['entry_deadline']).':00',
+            ]);
+        });
+
+        return to_route('admin.records.grades.deadline.show', ['schedule' => $schedule, 'semester' => $data['semester']])
+            ->with('success', 'Đã cập nhật hạn nhập điểm.');
     }
 
     public function teacherGradeClasses(Request $request, ?Subject $subject = null): View
@@ -140,27 +225,33 @@ class ScheduleRecordsController extends Controller
     {
         $this->authorizeSchedule($request, $schedule);
         $rules = [
-            'semester' => ['required', 'string', 'max:50'],
-            'midterm_share' => ['sometimes', 'required', 'integer', 'between:0,100'],
+            'semester' => ['sometimes', 'required', 'string', 'max:50'],
+            'midterm_share' => ['nullable', 'integer', Rule::in(GradeWeight::MIDTERM_PRESETS)],
+            'final_share' => ['prohibited'],
             'records' => ['required', 'array'],
             'records.*' => ['array:'.implode(',', array_keys(StudentGrade::COMPONENTS))],
         ];
         foreach (array_keys(StudentGrade::COMPONENTS) as $field) {
-            $rules['records.*.'.$field] = ['nullable', 'numeric', 'between:0,10', 'decimal:0,2'];
+            $rules['records.*.'.$field] = ['nullable', 'numeric', 'between:0,10', 'decimal:0,1'];
         }
         $data = $request->validate($rules);
-        DB::transaction(function () use ($schedule, $data): void {
+        DB::transaction(function () use ($schedule, $data, $request): void {
             $offering = $this->gradeOffering($schedule)->lockForUpdate()->firstOrFail();
             abort_unless($offering->status === CourseOffering::OPENED, 409, 'Lớp học phần chưa được duyệt mở.');
             $studentIds = $this->roster($schedule)->modelKeys();
+            $records = StudentGrade::where('subject_id', $schedule->subject_id)->whereIn('student_id', $studentIds);
+            $semester = $this->gradeSemester($schedule, $offering, $records);
+            if ($semester === null || (isset($data['semester']) && $data['semester'] !== $semester)) {
+                throw ValidationException::withMessages(['semester' => 'Chỉ được nhập điểm cho học kỳ của lớp học phần.']);
+            }
+            if (GradeWeight::isLocked(GradeWeight::entryDeadline($offering, $semester))) {
+                throw ValidationException::withMessages(['semester' => 'Bảng điểm đã khóa vì hết hạn nhập.']);
+            }
             $this->validateRoster($schedule, $data['records'], $studentIds);
-            $existing = StudentGrade::where('subject_id', $schedule->subject_id)
-                ->where('semester', $data['semester'])->whereIn('student_id', $studentIds)
-                ->get()->keyBy('student_id');
-            $midtermShare = (int) ($data['midterm_share'] ?? GradeWeight::midtermShare($offering, $data['semester']));
-            $offering->gradeWeights()->updateOrCreate(['semester' => $data['semester']], ['midterm_share' => $midtermShare]);
+            $existing = $records->where('semester', $semester)->get()->keyBy('student_id');
+            $midtermShare = (int) ($data['midterm_share'] ?? GradeWeight::midtermShare($offering, $semester));
+            $offering->gradeWeights()->updateOrCreate(['semester' => $semester], ['midterm_share' => $midtermShare]);
 
-            $rows = [];
             foreach ($existing->keys()->merge(array_keys($data['records']))->unique() as $studentId) {
                 $record = ($data['records'][$studentId] ?? []) + ($existing->get($studentId)?->getAttributes() ?? []);
                 $scores = array_replace(
@@ -170,21 +261,17 @@ class ScheduleRecordsController extends Controller
                 if (! $existing->has($studentId) && array_filter($scores, fn ($score) => $score !== null) === []) {
                     continue;
                 }
-                $rows[] = [
+                ($existing->get($studentId) ?? new StudentGrade)->saveWithHistory([
                     'student_id' => $studentId,
                     'subject_id' => $schedule->subject_id,
-                    'semester' => $data['semester'],
+                    'semester' => $semester,
                     ...$scores,
                     'overall_score' => StudentGrade::overall($scores, $midtermShare),
-                ];
+                ], $request->user());
             }
-
-            StudentGrade::upsert($rows, ['student_id', 'semester', 'subject_id'], array_keys(StudentGrade::SCORE_LABELS));
         });
 
-        $route = $request->routeIs('admin.*') ? 'admin.records.grades' : 'teacher.records.grades';
-
-        return to_route($route, ['schedule' => $schedule, 'semester' => $data['semester']])->with('success', 'Đã lưu điểm.');
+        return to_route('teacher.records.grades', $schedule)->with('success', 'Đã lưu điểm.');
     }
 
     /** @return Collection<int, Student> */
@@ -218,10 +305,12 @@ class ScheduleRecordsController extends Controller
         $schedule->loadMissing(['subject', 'schoolClass']);
     }
 
-    private function matchesSchedule(string $date, Schedule $schedule): bool
+    private function matchesSchedule(string $date, Schedule $schedule, ?\App\Models\ScheduleSession $session): bool
     {
         return $date <= $this->today()->toDateString()
-            && CarbonImmutable::parse($date)->dayOfWeekIso + 1 === (int) $schedule->day_of_week;
+            && ($schedule->starts_on !== null
+                ? $session !== null
+                : CarbonImmutable::parse($date)->dayOfWeekIso + 1 === (int) $schedule->day_of_week);
     }
 
     private function today(): CarbonImmutable

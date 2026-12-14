@@ -2,27 +2,43 @@
     'portalName' => 'Cổng quản trị',
     'portalHome' => url('/admin'),
     'usesBootstrap' => true,
+    'navigationClass' => 'portal-navigation-admin',
 ])
 
 @section('portal-navigation')
-    @foreach ([
-        [url('/admin'), request()->is('admin'), 'Tổng quan'],
-        [url('/admin/schedules'), request()->is('admin/schedules', 'admin/schedules/*'), 'Tạo lịch giảng viên'],
-        [url('/admin/teachers'), request()->is('admin/teachers', 'admin/teachers/*'), 'Quản lý giảng viên'],
-        [url('/admin/students'), request()->is('admin/students', 'admin/students/*'), 'Quản lý sinh viên'],
-    ] as [$href, $current, $label])
-        <a href="{{ $href }}" @if($current) aria-current="page" @endif>{{ $label }}</a>
-    @endforeach
-    @foreach ([
-        'classes' => 'Quản lý lớp học',
-        'subjects' => 'Quản lý môn học',
-        'enrollments' => 'Xét mở lớp học phần',
-        'attendance' => 'Theo dõi điểm danh',
-        'grades' => 'Quản lý điểm số',
-        'notices' => 'Quản lý thông báo',
-        'accounts' => 'Quản lý tài khoản',
-    ] as $section => $label)
-        @php($current = request()->routeIs('admin.'.$section.'.*'))
-        <a href="{{ route('admin.'.$section.'.index') }}" @if($current) aria-current="page" @endif>{{ $label }}</a>
+    <a href="{{ url('/admin') }}" @if(request()->is('admin')) aria-current="page" @endif>Tổng quan</a>
+
+    @php
+        $groups = [
+            'Lịch và học phần' => [
+                ['Tạo lịch giảng viên', route('admin.schedules.index'), request()->routeIs('admin.schedules.*', 'admin.records.grades.deadline*')],
+                ['Xét mở lớp học phần', route('admin.enrollments.index'), request()->routeIs('admin.enrollments.*')],
+            ],
+            'Đào tạo' => [
+                ['Giảng viên', url('/admin/teachers'), request()->is('admin/teachers', 'admin/teachers/*')],
+                ['Sinh viên', url('/admin/students'), request()->is('admin/students', 'admin/students/*')],
+                ['Lớp học', route('admin.classes.index'), request()->routeIs('admin.classes.*')],
+                ['Môn học', route('admin.subjects.index'), request()->routeIs('admin.subjects.*')],
+            ],
+            'Theo dõi học tập' => [
+                ['Điểm danh', route('admin.attendance.index'), request()->routeIs('admin.attendance.*')],
+                ['Điểm số', route('admin.grades.index'), request()->routeIs('admin.grades.*')],
+            ],
+            'Hệ thống' => [
+                ['Thông báo', route('admin.notices.index'), request()->routeIs('admin.notices.*')],
+                ['Tài khoản', route('admin.accounts.index'), request()->routeIs('admin.accounts.*')],
+            ],
+        ];
+    @endphp
+
+    @foreach ($groups as $name => $links)
+        <details class="portal-navigation-group" name="admin-navigation" @if(in_array(true, array_column($links, 2), true)) open @endif>
+            <summary>{{ $name }}</summary>
+            <div class="portal-navigation-items">
+                @foreach ($links as [$label, $href, $current])
+                    <a href="{{ $href }}" @if($current) aria-current="page" @endif>{{ $label }}</a>
+                @endforeach
+            </div>
+        </details>
     @endforeach
 @endsection

@@ -10,33 +10,34 @@ use App\Models\Role;
 use App\Models\SchoolClass;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
+use App\Services\CatalogSearch;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 class StudentController extends Controller
 {
     // Hiển thị danh sách sinh viên
+    private function validateCohort(string $attribute, string $value, \Closure $fail): void
+    {
+        [$start, $end] = explode('-', $value);
+        if ((int) $start < 1900 || (int) $end <= (int) $start) {
+            $fail('Niên khóa phải có năm kết thúc sau năm nhập học.');
+        }
+    }
+
     public function index(Request $request)
     {
-        $keyword = $request->input('keyword');
+        $keyword = $request->validate(['keyword' => ['nullable', 'string', 'max:150']])['keyword'] ?? '';
 
         $students = Student::with([
             'user',
             'schoolClass.major',
         ])
-        ->when($keyword, function ($query) use ($keyword) {
-            $query->where(function ($q) use ($keyword) {
-                $q->where('student_code', 'like', "%{$keyword}%")
-                    ->orWhereHas('user', function ($userQuery) use ($keyword) {
-                        $userQuery->where('name', 'like', "%{$keyword}%")
-                            ->orWhere('email', 'like', "%{$keyword}%");
-                    })
-                    ->orWhereHas('schoolClass', function ($classQuery) use ($keyword) {
-                        $classQuery->where('class_code', 'like', "%{$keyword}%")
-                            ->orWhere('class_name', 'like', "%{$keyword}%");
-                    });
-            });
+        ->when($keyword !== '', function ($query) use ($keyword): void {
+            $query->join('users', 'users.id', '=', 'students.user_id')
+                ->join('school_classes', 'school_classes.id', '=', 'students.class_id')->select('students.*');
+            CatalogSearch::apply($query, $keyword, ['users.name', 'students.student_code', 'users.email', 'school_classes.class_code', 'school_classes.class_name']);
         })
-        ->orderBy('id', 'desc')
+        ->orderByDesc('students.id')
         ->paginate(15)
         ->withQueryString();
 
@@ -80,6 +81,7 @@ class StudentController extends Controller
             'password' => 'required|string|min:8',
             'student_code' => 'required|string|max:20|unique:students,student_code',
             'class_id' => 'required|exists:school_classes,id',
+            'cohort' => ['sometimes', 'nullable', 'bail', 'regex:/^[0-9]{4}-[0-9]{4}$/', $this->validateCohort(...)],
             'phone' => 'nullable|string|max:15',
             'gender' => 'nullable|in:Nam,Nữ,Khác',
             'date_of_birth' => 'nullable|date|before_or_equal:today',
@@ -120,6 +122,7 @@ class StudentController extends Controller
             Student::create([
                 'user_id' => $user->id,
                 'class_id' => $validated['class_id'],
+                ...array_intersect_key($validated, ['cohort' => true]),
                 'student_code' => $validated['student_code'],
                 'phone' => $validated['phone'] ?? null,
                 'gender' => $validated['gender'] ?? null,
@@ -161,6 +164,7 @@ public function update(Request $request, Student $student)
             Rule::unique('students', 'student_code')->ignore($student->id),
         ],
         'class_id' => 'required|exists:school_classes,id',
+        'cohort' => ['sometimes', 'nullable', 'bail', 'regex:/^[0-9]{4}-[0-9]{4}$/', $this->validateCohort(...)],
         'phone' => 'nullable|string|max:15',
         'gender' => 'nullable|in:Nam,Nữ,Khác',
         'date_of_birth' => 'nullable|date|before_or_equal:today',
@@ -187,6 +191,7 @@ public function update(Request $request, Student $student)
         $student->update([
             'student_code' => $validated['student_code'],
             'class_id' => $validated['class_id'],
+            ...array_intersect_key($validated, ['cohort' => true]),
             'phone' => $validated['phone'] ?? null,
             'gender' => $validated['gender'] ?? null,
             'date_of_birth' => $validated['date_of_birth'] ?? null,
