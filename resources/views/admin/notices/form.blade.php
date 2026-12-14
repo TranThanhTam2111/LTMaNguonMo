@@ -17,6 +17,10 @@
             <label class="col-12">Nội dung
                 <textarea name="body" class="form-control" rows="6" maxlength="20000" required>{{ old('body', $notice?->body) }}</textarea>
             </label>
+            @if ($notice?->courseOffering)
+                <p class="col-12 mb-0">Lớp học phần: {{ $notice->courseOffering->subject->subject_name }} · {{ $notice->courseOffering->schoolClass->class_code }}</p>
+                <input type="hidden" name="audience" value="all">
+            @else
             <label class="col-md-4">Gửi đến
                 <select class="form-select" name="audience" id="notice-audience">
                     <option value="all" @selected($audience === 'all')>Tất cả sinh viên</option>
@@ -35,6 +39,7 @@
             <label class="col-md-5" data-notice-audience="student">Mã sinh viên
                 <input class="form-control" name="student_code" value="{{ old('student_code', $notice?->student?->student_code) }}" maxlength="20">
             </label>
+            @endif
             <div class="col-12">
                 <input type="hidden" name="published" value="0">
                 <label class="form-check-label"><input class="form-check-input" type="checkbox" name="published" value="1" @checked(old('published', $notice?->published_at !== null))> Công bố cho sinh viên</label>
@@ -52,7 +57,9 @@
                 field.hidden = field.dataset.noticeAudience !== audience.value;
             });
         }
-        audience.addEventListener('change', refreshAudience);
-        refreshAudience();
+        if (audience) {
+            audience.addEventListener('change', refreshAudience);
+            refreshAudience();
+        }
     </script>
 @endsection

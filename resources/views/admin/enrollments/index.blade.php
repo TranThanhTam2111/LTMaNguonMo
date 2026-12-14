@@ -31,7 +31,8 @@
         @php
             $collecting = $class->status === \App\Models\CourseOffering::COLLECTING;
             $cancelled = $class->status === \App\Models\CourseOffering::CANCELLED;
-            $eligible = $class->has_schedule && $class->minimum_enrollment !== null && $class->registered >= $class->minimum_enrollment;
+            $minimum = \App\Models\CourseOffering::MINIMUM_ENROLLMENT;
+            $eligible = $class->has_schedule && $class->registered >= $minimum;
             $params = ['schoolClass' => $class->class_id, 'subject' => $class->subject_id];
         @endphp
         <section class="card mb-3" aria-labelledby="class-{{ $class->class_id }}-{{ $class->subject_id }}">
@@ -48,18 +49,16 @@
 
                 <div class="d-flex flex-wrap gap-4 border-top border-bottom py-3 mb-3">
                     <div><strong class="fs-4 d-block">{{ $class->registered }}</strong><span class="text-secondary">Sinh viên đã đăng ký</span></div>
-                    <div><strong class="fs-4 d-block">{{ $class->minimum_enrollment ?? '—' }}</strong><span class="text-secondary">Sĩ số tối thiểu</span></div>
+                    <div><strong class="fs-4 d-block">{{ $minimum }}</strong><span class="text-secondary">Sĩ số tối thiểu</span></div>
                     <div><strong class="fs-4 d-block">{{ $class->capacity ?? '—' }}</strong><span class="text-secondary">Số chỗ tối đa</span></div>
                     @if ($collecting)
                         <div class="align-self-center">
                             @if (! $class->has_schedule)
                                 <span class="text-danger">Chưa có lịch học</span>
-                            @elseif ($class->minimum_enrollment === null)
-                                <span class="text-secondary">Chưa đặt sĩ số tối thiểu</span>
                             @elseif ($eligible)
                                 <strong class="text-success">Đủ điều kiện mở</strong>
                             @else
-                                <strong class="text-danger">Thiếu {{ $class->minimum_enrollment - $class->registered }} sinh viên</strong>
+                                <strong class="text-danger">Thiếu {{ $minimum - $class->registered }} sinh viên</strong>
                             @endif
                         </div>
                     @endif
@@ -69,9 +68,6 @@
                     <form class="d-flex flex-wrap align-items-end gap-2 mb-3" method="post" action="{{ route('admin.enrollments.settings', $params) }}">
                         @csrf
                         @method('PATCH')
-                        <label class="small">Tối thiểu
-                            <input type="number" name="minimum" class="form-control form-control-sm" min="1" max="10000" value="{{ $class->minimum_enrollment }}" required @readonly(! $collecting)>
-                        </label>
                         <label class="small">Tối đa
                             <input type="number" name="capacity" class="form-control form-control-sm" min="1" max="10000" value="{{ $class->capacity }}" placeholder="Không giới hạn">
                         </label>

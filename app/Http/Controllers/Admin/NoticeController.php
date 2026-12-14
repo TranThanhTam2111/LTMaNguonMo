@@ -12,17 +12,20 @@ use Illuminate\Http\Request;
 
 class NoticeController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
-        $notices = StudentNotice::with(['schoolClass', 'student'])->latest('created_at')->latest('id')->paginate(20);
+        $archived = $request->boolean('archived');
+        $notices = StudentNotice::with(['schoolClass', 'student', 'courseOffering.schoolClass', 'courseOffering.subject'])
+            ->when($archived, fn ($query) => $query->onlyTrashed())
+            ->latest('created_at')->latest('id')->paginate(20)->withQueryString();
 
-        return view('admin.notices.index', compact('notices'));
+        return view('admin.notices.index', compact('notices', 'archived'));
     }
 
     public function form(?StudentNotice $notice = null): View
     {
         return view('admin.notices.form', [
-            'notice' => $notice?->load('student'),
+            'notice' => $notice?->load(['student', 'courseOffering.schoolClass', 'courseOffering.subject']),
             'classes' => SchoolClass::orderBy('class_code')->get(),
         ]);
     }
@@ -33,17 +36,19 @@ class NoticeController extends Controller
             'title' => ['required', 'string', 'max:180'],
             'body' => ['required', 'string', 'max:20000'],
             'audience' => ['required', 'in:all,class,student'],
-            'class_id' => ['exclude_unless:audience,class', 'required', 'integer', 'exists:school_classes,id'],
+            'class_id' => ['exclude_unless:audience,class', 'required', 'integer', \Illuminate\Validation\Rule::exists('school_classes', 'id')->whereNull('deleted_at')],
             'student_code' => ['exclude_unless:audience,student', 'required', 'string', 'exists:students,student_code'],
             'published' => ['required', 'boolean'],
         ]);
         $notice ??= new StudentNotice;
         $notice->title = $data['title'];
         $notice->body = $data['body'];
-        $notice->class_id = $data['class_id'] ?? null;
-        $notice->student_id = isset($data['student_code'])
-            ? Student::where('student_code', $data['student_code'])->firstOrFail()->id
-            : null;
+        if ($notice->course_offering_id === null) {
+            $notice->class_id = $data['class_id'] ?? null;
+            $notice->student_id = isset($data['student_code'])
+                ? Student::where('student_code', $data['student_code'])->firstOrFail()->id
+                : null;
+        }
         $notice->published_at = $request->boolean('published') ? ($notice->published_at ?? now()) : null;
         $notice->save();
 
@@ -54,6 +59,13 @@ class NoticeController extends Controller
     {
         $notice->delete();
 
-        return to_route('admin.notices.index')->with('success', 'Đã xóa thông báo.');
+        return to_route('admin.notices.index')->with('success', 'Đã chuyển thông báo vào danh sách đã xóa.');
+    }
+
+    public function restore(int $notice): RedirectResponse
+    {
+        StudentNotice::onlyTrashed()->findOrFail($notice)->restore();
+
+        return to_route('admin.notices.index', ['archived' => 1])->with('success', 'Đã khôi phục thông báo.');
     }
 }

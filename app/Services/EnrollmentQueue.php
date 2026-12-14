@@ -12,13 +12,14 @@ use Illuminate\Validation\ValidationException;
 
 class EnrollmentQueue
 {
-    public function register(Student $student, int $subject): StudentEnrollment
+    public function register(Student $student, int $subject, ?int $class = null): StudentEnrollment
     {
-        return DB::transaction(function () use ($student, $subject): StudentEnrollment {
+        return DB::transaction(function () use ($student, $subject, $class): StudentEnrollment {
             $student = Student::query()->lockForUpdate()->findOrFail($student->id);
-            SchoolClass::query()->lockForUpdate()->findOrFail($student->class_id);
-            abort_unless(Schedule::where('class_id', $student->class_id)->where('subject_id', $subject)->exists(), 404);
-            $offering = CourseOffering::firstOrCreate(['class_id' => $student->class_id, 'subject_id' => $subject]);
+            $class ??= $student->class_id;
+            SchoolClass::query()->lockForUpdate()->findOrFail($class);
+            abort_unless(Schedule::availableTo($student)->where('class_id', $class)->where('subject_id', $subject)->exists(), 404);
+            $offering = $this->lockOffering($class, $subject);
             if ($offering->status === CourseOffering::CANCELLED) {
                 throw ValidationException::withMessages(['enrollment' => 'Lớp học phần đã hủy.']);
             }
@@ -27,6 +28,12 @@ class EnrollmentQueue
 
             if ($existing && $existing->course_offering_id === $offering->id && $existing->status !== StudentEnrollment::CANCELLED) {
                 return $existing;
+            }
+
+            if ($existing?->status === StudentEnrollment::APPROVED
+                && $existing->course_offering_id !== null
+                && $existing->courseOffering?->status !== CourseOffering::CANCELLED) {
+                throw ValidationException::withMessages(['enrollment' => 'Bạn đã đăng ký môn này ở lớp học phần khác.']);
             }
 
             if ($offering->capacity !== null && $offering->occupied()->count() >= $offering->capacity) {
@@ -61,29 +68,26 @@ class EnrollmentQueue
                 throw ValidationException::withMessages(['status' => 'Trạng thái đăng ký đã thay đổi. Vui lòng tải lại trang.']);
             }
 
+            if ($offering?->status === CourseOffering::OPENED) {
+                throw ValidationException::withMessages(['status' => 'Lớp đã được duyệt mở. Bạn không thể hủy đăng ký.']);
+            }
+
             $current->update(['status' => StudentEnrollment::CANCELLED]);
         }, 3);
     }
 
-    public function configure(int $class, int $subject, int $minimum, ?int $capacity, ?string $semester = null): void
+    public function configure(int $class, int $subject, ?int $capacity, ?string $semester = null): void
     {
-        DB::transaction(function () use ($class, $subject, $minimum, $capacity, $semester): void {
+        DB::transaction(function () use ($class, $subject, $capacity, $semester): void {
             $offering = $this->lockOffering($class, $subject);
             if ($offering->status === CourseOffering::CANCELLED) {
                 throw ValidationException::withMessages(['status' => 'Lớp đã hủy.']);
-            }
-            if ($capacity !== null && $capacity < $minimum) {
-                throw ValidationException::withMessages(['capacity' => 'Số chỗ tối đa phải lớn hơn hoặc bằng sĩ số tối thiểu.']);
             }
             if ($capacity !== null && $capacity < $offering->occupied()->count()) {
                 throw ValidationException::withMessages(['capacity' => 'Sĩ số tối đa không được thấp hơn số chỗ đang giữ.']);
             }
 
-            if ($offering->status === CourseOffering::OPENED && $minimum !== (int) $offering->minimum_enrollment) {
-                throw ValidationException::withMessages(['minimum' => 'Lớp đã được duyệt mở với mức tối thiểu hiện tại.']);
-            }
-
-            $offering->update(['minimum_enrollment' => $minimum, 'capacity' => $capacity]);
+            $offering->update(['minimum_enrollment' => CourseOffering::MINIMUM_ENROLLMENT, 'capacity' => $capacity]);
             if ($semester !== null) {
                 $offering->forceFill(['registration_semester' => $semester])->save();
             }
@@ -136,7 +140,7 @@ class EnrollmentQueue
                 if ($offering->status !== CourseOffering::COLLECTING || ! $this->hasSchedule($class, $subject)) {
                     throw ValidationException::withMessages(['status' => 'Lớp không còn ở trạng thái có thể duyệt mở.']);
                 }
-                if ($offering->minimum_enrollment === null || $offering->occupied()->count() < $offering->minimum_enrollment) {
+                if ($offering->occupied()->count() < CourseOffering::MINIMUM_ENROLLMENT) {
                     throw ValidationException::withMessages(['status' => 'Chưa đủ số sinh viên tối thiểu để mở lớp.']);
                 }
             }

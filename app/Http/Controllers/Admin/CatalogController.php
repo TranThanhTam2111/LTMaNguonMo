@@ -25,12 +25,14 @@ class CatalogController extends Controller
     public function classes(Request $request): View
     {
         $keyword = $request->validate(['keyword' => ['nullable', 'string', 'max:150']])['keyword'] ?? '';
+        $archived = $request->boolean('archived');
         $classes = SchoolClass::with(['department', 'major', 'teacher.user'])
+            ->when($archived, fn ($query) => $query->onlyTrashed())
             ->withCount('students')
             ->when($keyword !== '', fn ($query) => CatalogSearch::apply($query, $keyword, ['class_code', 'class_name']))
             ->orderBy('class_code')->paginate(20)->withQueryString();
 
-        return view('admin.catalog.classes', compact('classes', 'keyword'));
+        return view('admin.catalog.classes', compact('classes', 'keyword', 'archived'));
     }
 
     public function classForm(?SchoolClass $schoolClass = null): View
@@ -50,7 +52,7 @@ class CatalogController extends Controller
             'class_name' => ['required', 'string', 'max:100'],
             'department_id' => ['required', 'integer', 'exists:departments,id'],
             'major_id' => ['nullable', 'integer', Rule::exists('majors', 'id')->where('department_id', $request->integer('department_id'))],
-            'teacher_id' => ['nullable', 'integer', Rule::exists('teachers', 'id')->where('department_id', $request->integer('department_id'))],
+            'teacher_id' => ['nullable', 'integer', Rule::exists('teachers', 'id')->whereNull('deleted_at')->where('department_id', $request->integer('department_id'))],
             'school_year' => ['nullable', 'string', 'max:20'],
         ], [
             'major_id.exists' => 'Ngành phải thuộc khoa đã chọn.',
@@ -68,7 +70,7 @@ class CatalogController extends Controller
             $deleted = DB::transaction(function () use ($schoolClass): bool {
                 $class = SchoolClass::query()->lockForUpdate()->findOrFail($schoolClass->id);
 
-                if ($class->students()->exists() || Schedule::where('class_id', $class->id)->exists()) {
+                if ($class->students()->withTrashed()->exists() || Schedule::where('class_id', $class->id)->exists()) {
                     return false;
                 }
 
@@ -82,17 +84,26 @@ class CatalogController extends Controller
             return back()->withErrors(['catalog' => 'Lớp đang có sinh viên hoặc thời khóa biểu.']);
         }
 
-        return to_route('admin.classes.index')->with('success', 'Đã xóa lớp học.');
+        return to_route('admin.classes.index')->with('success', 'Đã chuyển lớp học vào danh sách đã xóa.');
+    }
+
+    public function restoreClass(int $schoolClass): RedirectResponse
+    {
+        SchoolClass::onlyTrashed()->findOrFail($schoolClass)->restore();
+
+        return to_route('admin.classes.index', ['archived' => 1])->with('success', 'Đã khôi phục lớp học.');
     }
 
     public function subjects(Request $request): View
     {
         $keyword = $request->validate(['keyword' => ['nullable', 'string', 'max:150']])['keyword'] ?? '';
+        $archived = $request->boolean('archived');
         $subjects = Subject::with('major')
+            ->when($archived, fn ($query) => $query->onlyTrashed())
             ->when($keyword !== '', fn ($query) => CatalogSearch::apply($query, $keyword, ['subject_code', 'subject_name']))
             ->orderBy('subject_code')->paginate(20)->withQueryString();
 
-        return view('admin.catalog.subjects', compact('subjects', 'keyword'));
+        return view('admin.catalog.subjects', compact('subjects', 'keyword', 'archived'));
     }
 
     public function subjectForm(?Subject $subject = null): View
@@ -151,9 +162,6 @@ class CatalogController extends Controller
                     return false;
                 }
 
-                DB::table('subject_prerequisites')->where('subject_id', $lockedSubject->id)
-                    ->orWhere('prerequisite_id', $lockedSubject->id)->delete();
-
                 return (bool) $lockedSubject->delete();
             });
         } catch (ForeignKeyConstraintViolationException) {
@@ -164,6 +172,13 @@ class CatalogController extends Controller
             return back()->withErrors(['catalog' => 'Môn đang có lịch học, lượt đăng ký, điểm danh hoặc điểm số.']);
         }
 
-        return to_route('admin.subjects.index')->with('success', 'Đã xóa môn học.');
+        return to_route('admin.subjects.index')->with('success', 'Đã chuyển môn học vào danh sách đã xóa.');
+    }
+
+    public function restoreSubject(int $subject): RedirectResponse
+    {
+        Subject::onlyTrashed()->findOrFail($subject)->restore();
+
+        return to_route('admin.subjects.index', ['archived' => 1])->with('success', 'Đã khôi phục môn học.');
     }
 }

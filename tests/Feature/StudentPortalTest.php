@@ -254,14 +254,14 @@ class StudentPortalTest extends TestCase
         $this->actingAs($student->user)->get($detail)->assertForbidden();
     }
 
-    public function test_enrollment_and_schedule_are_limited_to_the_students_class(): void
+    public function test_class_timetable_and_enrollment_without_a_class_target_use_the_home_class(): void
     {
         [$student, $other, $subject, $otherSubject] = $this->classroom();
         CourseOffering::create(['class_id' => $student->class_id, 'subject_id' => $subject->id, 'status' => CourseOffering::OPENED, 'minimum_enrollment' => 1]);
         $other->enrollments()->create(['subject_id' => $otherSubject->id]);
         $this->actingAs($student->user);
         $this->get(route('student.dashboard'))->assertOk()->assertSee($student->student_code);
-        $this->get(route('student.courses'))->assertOk()->assertSee($subject->subject_name)->assertDontSee($otherSubject->subject_name);
+        $this->get(route('student.courses'))->assertOk()->assertSee($subject->subject_name)->assertSee($otherSubject->subject_name);
         $this->get(route('student.timetable'))->assertOk()->assertSee('ROOM-A')->assertDontSee('ROOM-B');
         $this->get(route('student.timetable', ['day' => 3]))->assertOk()->assertDontSee('ROOM-A');
         $this->get(route('student.timetable', ['mode' => 'week', 'date' => '2026-12-09']))
@@ -277,10 +277,71 @@ class StudentPortalTest extends TestCase
         $this->get(route('student.enrollments'))->assertOk()->assertSee($subject->subject_name);
         $this->delete(route('student.enrollments.destroy', $otherSubject));
         $this->assertDatabaseHas('student_enrollments', ['student_id' => $other->id, 'subject_id' => $otherSubject->id]);
-        $this->delete(route('student.enrollments.destroy', $subject))->assertRedirect(route('student.enrollments'));
+        $this->deleteJson(route('student.enrollments.destroy', $subject))->assertUnprocessable();
         $this->assertDatabaseHas('student_enrollments', [
-            'student_id' => $student->id, 'subject_id' => $subject->id, 'status' => StudentEnrollment::CANCELLED,
+            'student_id' => $student->id, 'subject_id' => $subject->id, 'status' => StudentEnrollment::APPROVED,
         ]);
+    }
+
+    public function test_students_can_register_for_another_class_in_their_major(): void
+    {
+        [$student, $other, $subject, $otherSubject] = $this->classroom();
+        $schedule = Schedule::where('subject_id', $otherSubject->id)->firstOrFail();
+        $offering = CourseOffering::create([
+            'class_id' => $other->class_id, 'subject_id' => $otherSubject->id,
+            'status' => CourseOffering::OPENED, 'capacity' => 1,
+        ]);
+
+        $this->actingAs($student->user)->get(route('student.courses'))
+            ->assertOk()->assertSee($otherSubject->subject_name);
+        $this->post(route('student.enrollments.store', $otherSubject), ['class_id' => $other->class_id])
+            ->assertRedirect(route('student.enrollments'))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('student_enrollments', [
+            'student_id' => $student->id, 'course_offering_id' => $offering->id, 'status' => StudentEnrollment::APPROVED,
+        ]);
+        $this->get(route('student.timetable', ['scope' => 'registered']))
+            ->assertOk()->assertSee('ROOM-B')->assertDontSee('ROOM-A');
+        $this->actingAs($this->administrator())->get(route('admin.students.show', $student))
+            ->assertOk()->assertSee('ROOM-B');
+        $this->actingAs($schedule->teacher->user)->get(route('teacher.attendance.show', $schedule))
+            ->assertOk()->assertSee($student->student_code);
+        $this->actingAs($other->user)->postJson(route('student.enrollments.store', $otherSubject), ['class_id' => $other->class_id])
+            ->assertUnprocessable()->assertJsonValidationErrors('enrollment');
+
+        $newMajor = Major::create([
+            'department_id' => $other->schoolClass->department_id, 'major_code' => 'OTHER', 'major_name' => 'Ngành khác',
+        ]);
+        $other->schoolClass->update(['major_id' => $newMajor->id]);
+        $this->get(route('student.courses'))->assertOk()->assertDontSee($subject->subject_name);
+        $this->post(route('student.enrollments.store', $subject), ['class_id' => $student->class_id])->assertNotFound();
+    }
+
+    public function test_archived_students_keep_their_records_and_can_be_restored(): void
+    {
+        [$student, , $subject] = $this->classroom();
+        $student->user->update(['password' => 'test-password']);
+        $enrollment = $student->enrollments()->create(['subject_id' => $subject->id]);
+        $admin = $this->administrator();
+        $index = route('admin.students.index', ['keyword' => $student->student_code]);
+        $restore = route('admin.students.restore', $student);
+
+        $this->actingAs($admin)->delete('/admin/students/'.$student->id)->assertRedirect();
+        $this->assertSoftDeleted($student);
+        $this->assertDatabaseHas('users', ['id' => $student->user_id]);
+        $this->assertDatabaseHas('student_enrollments', ['id' => $enrollment->id]);
+        $this->get($index)->assertOk()->assertDontSee($restore);
+        $this->get(route('admin.students.index', ['archived' => 1, 'keyword' => $student->student_code]))
+            ->assertOk()->assertSee($restore);
+
+        $this->actingAs($student->user)->get(route('student.dashboard'))->assertRedirect(route('login'));
+        $credentials = ['email' => $student->user->email, 'password' => 'test-password'];
+        $this->post(route('login'), $credentials)->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        $this->actingAs($admin)->patch($restore)->assertRedirect();
+        $this->assertNotSoftDeleted($student);
+        $this->post(route('logout'));
+        $this->post(route('login'), $credentials)->assertRedirect(route('student.dashboard'));
     }
 
     public function test_teacher_can_view_and_update_only_their_own_personal_profile(): void
@@ -393,24 +454,25 @@ class StudentPortalTest extends TestCase
         $register = route('student.enrollments.store', $subject);
         $timetable = route('student.timetable', ['scope' => 'registered']);
 
+        $admin = $this->administrator();
+        $this->actingAs($admin)->patch($settings, ['capacity' => 3])->assertSessionHasNoErrors();
+        $this->get(route('admin.enrollments.index', ['keyword' => $subject->subject_code]))->assertOk()->assertSee('Thiếu 1 sinh viên');
+        $this->patchJson($decision, ['status' => 'opened'])->assertUnprocessable()->assertJsonValidationErrors('status');
+
         $this->actingAs($student->user)->post($register)->assertRedirect()->assertSessionHas('status', 'Đã giữ chỗ. Lớp học phần đang chờ xét mở.');
         $enrollment = $student->enrollments()->firstOrFail();
         $this->assertSame(StudentEnrollment::APPROVED, $enrollment->status);
         $this->get($timetable)->assertOk()->assertDontSee('ROOM-A');
         $this->patch($decision, ['status' => 'opened'])->assertForbidden();
-        $admin = $this->administrator();
-        $this->actingAs($admin)->patch($settings, ['minimum' => 2, 'capacity' => 3])->assertSessionHasNoErrors();
-        $this->get(route('admin.enrollments.index', ['keyword' => $subject->subject_code]))->assertOk()->assertSee('Thiếu 1 sinh viên');
-        $this->patchJson($decision, ['status' => 'opened'])->assertUnprocessable()->assertJsonValidationErrors('status');
-
-        $second = Student::create([
-            'user_id' => User::factory()->create(['role_id' => $student->user->role_id])->id,
-            'class_id' => $student->class_id, 'student_code' => 'SV-ELIGIBLE',
-        ]);
-        $this->actingAs($second->user)->post($register)->assertRedirect();
         $this->actingAs($admin)->get(route('admin.enrollments.index', ['keyword' => $subject->subject_code]))->assertOk()->assertSee('Đủ điều kiện mở');
         $this->patch($decision, ['status' => 'opened'])->assertSessionHasNoErrors();
         $this->actingAs($student->user)->get($timetable)->assertOk()->assertSee('ROOM-A');
+        $this->get(route('student.enrollments'))->assertOk()
+            ->assertSee('Đã khóa hủy đăng ký')
+            ->assertDontSee('aria-label="Hủy đăng ký '.$subject->subject_name.'"', false);
+        $this->deleteJson(route('student.enrollments.destroy', $subject))
+            ->assertUnprocessable()->assertJsonValidationErrors('status');
+        $this->assertSame(StudentEnrollment::APPROVED, $enrollment->refresh()->status);
         $this->actingAs($admin)->patch($decision, ['status' => 'cancelled'])->assertSessionHasNoErrors();
         $this->get(route('admin.enrollments.index', ['keyword' => $subject->subject_code]))
             ->assertOk()->assertDontSee($subject->subject_name);
@@ -419,7 +481,7 @@ class StudentPortalTest extends TestCase
         $this->actingAs($student->user)->get($timetable)->assertOk()->assertDontSee('ROOM-A');
         $this->get(route('student.enrollments'))->assertOk()->assertSee('Đã hủy lớp');
         $this->postJson($register)->assertUnprocessable()->assertJsonValidationErrors('enrollment');
-        $this->assertSame(2, $enrollment->courseOffering->occupied()->count());
+        $this->assertSame(1, $enrollment->courseOffering->occupied()->count());
     }
 
     public function test_admin_can_group_and_filter_course_classes_by_department(): void
@@ -612,9 +674,81 @@ class StudentPortalTest extends TestCase
         $this->get(route('admin.subjects.index', ['keyword' => 'TEST']))->assertOk()->assertSee('Môn đã cập nhật');
         $this->delete(route('admin.subjects.destroy', $newSubject))->assertSessionHasNoErrors();
         $this->delete(route('admin.classes.destroy', $class))->assertSessionHasNoErrors();
-        $this->assertModelMissing($class);
-        $this->assertModelMissing($newSubject);
+        $this->assertSoftDeleted($class);
+        $this->assertSoftDeleted($newSubject);
+        $this->get(route('admin.classes.index', ['archived' => 1]))->assertOk()->assertSee($class->class_code);
+        $this->get(route('admin.subjects.index', ['archived' => 1]))->assertOk()->assertSee($newSubject->subject_code);
+        $this->patch(route('admin.classes.restore', $class))->assertRedirect();
+        $this->patch(route('admin.subjects.restore', $newSubject))->assertRedirect();
+        $this->assertNotSoftDeleted($class);
+        $this->assertNotSoftDeleted($newSubject);
         $this->delete(route('admin.classes.destroy', $student->schoolClass))->assertSessionHasErrors('catalog');
+    }
+
+    public function test_admin_can_archive_and_restore_an_unassigned_teacher(): void
+    {
+        [, , $subject] = $this->classroom();
+        $assigned = Schedule::where('subject_id', $subject->id)->firstOrFail()->teacher;
+        $teacher = Teacher::create([
+            'user_id' => User::factory()->create(['role_id' => $assigned->user->role_id])->id,
+            'department_id' => $assigned->department_id, 'teacher_code' => 'GV-ARCHIVE',
+        ]);
+
+        $this->actingAs($this->administrator())->delete('/admin/teachers/'.$teacher->id)->assertRedirect();
+        $this->assertSoftDeleted($teacher);
+        $this->assertDatabaseHas('users', ['id' => $teacher->user_id]);
+        $this->get(route('admin.teachers.index', ['archived' => 1]))->assertOk()->assertSee($teacher->teacher_code);
+        $this->patch(route('admin.teachers.restore', $teacher))->assertRedirect();
+        $this->assertNotSoftDeleted($teacher);
+        $this->delete('/admin/teachers/'.$assigned->id)->assertSessionHas('error');
+        $this->assertNotSoftDeleted($assigned);
+    }
+
+    public function test_teacher_can_publish_only_to_an_assigned_open_offering(): void
+    {
+        [$recipient, $nonRecipient, , $subject] = $this->classroom();
+        $schedule = Schedule::where('subject_id', $subject->id)->firstOrFail();
+        $offering = CourseOffering::create([
+            'class_id' => $schedule->class_id, 'subject_id' => $subject->id, 'status' => CourseOffering::OPENED,
+        ]);
+        $enrollment = $recipient->enrollments()->make(['subject_id' => $subject->id]);
+        $enrollment->courseOffering()->associate($offering);
+        $enrollment->save();
+        $payload = ['course_offering_id' => $offering->id, 'title' => 'Lịch nộp bài', 'body' => 'Nộp bài vào thứ hai.'];
+
+        $this->actingAs($nonRecipient->user)->post(route('teacher.notices.store'), $payload)->assertForbidden();
+        $this->actingAs($schedule->teacher->user)->get(route('teacher.notices.create'))
+            ->assertOk()->assertSee($subject->subject_name);
+        $this->post(route('teacher.notices.store'), $payload)
+            ->assertRedirect(route('teacher.notices.create'))->assertSessionHasNoErrors();
+        $notice = \App\Models\StudentNotice::where('title', $payload['title'])->firstOrFail();
+        $this->assertSame($offering->id, $notice->course_offering_id);
+        $this->actingAs($recipient->user)->get(route('student.notices.show', $notice))->assertOk();
+        $this->actingAs($nonRecipient->user)->get(route('student.notices.show', $notice))->assertNotFound();
+
+        $offering->update(['status' => CourseOffering::CANCELLED]);
+        $this->actingAs($schedule->teacher->user)->post(route('teacher.notices.store'), $payload)->assertNotFound();
+    }
+
+    public function test_admin_can_archive_and_restore_a_published_notice(): void
+    {
+        [$student] = $this->classroom();
+        $notice = new \App\Models\StudentNotice;
+        $notice->title = 'Thông báo cần lưu';
+        $notice->body = 'Nội dung cần khôi phục';
+        $notice->published_at = now();
+        $notice->save();
+        $admin = $this->administrator();
+        $detail = route('student.notices.show', $notice);
+
+        $this->actingAs($student->user)->get($detail)->assertOk();
+        $this->actingAs($admin)->delete(route('admin.notices.destroy', $notice))->assertRedirect();
+        $this->assertSoftDeleted($notice);
+        $this->get(route('admin.notices.index'))->assertOk()->assertDontSee($notice->title);
+        $this->get(route('admin.notices.index', ['archived' => 1]))->assertOk()->assertSee($notice->title);
+        $this->actingAs($student->user)->get($detail)->assertNotFound();
+        $this->actingAs($admin)->patch(route('admin.notices.restore', $notice))->assertRedirect();
+        $this->actingAs($student->user)->get($detail)->assertOk()->assertSee($notice->body);
     }
 
     public function test_admin_can_publish_targeted_notices(): void
@@ -635,7 +769,7 @@ class StudentPortalTest extends TestCase
         $this->actingAs($other->user)->get(route('student.notices.show', $notice))->assertNotFound();
         $this->actingAs($student->user)->get(route('student.notices.show', $notice))->assertOk()->assertSee('Nội dung bài tập');
         $this->actingAs($admin)->delete(route('admin.notices.destroy', $notice))->assertSessionHasNoErrors();
-        $this->assertModelMissing($notice);
+        $this->assertSoftDeleted($notice);
     }
 
     public function test_admin_can_create_assign_and_lock_an_account_with_username_login(): void

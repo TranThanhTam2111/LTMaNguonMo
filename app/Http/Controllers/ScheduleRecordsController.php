@@ -7,7 +7,6 @@ use App\Models\GradeWeight;
 use App\Models\Schedule;
 use App\Models\Student;
 use App\Models\StudentAttendance;
-use App\Models\StudentEnrollment;
 use App\Models\StudentGrade;
 use App\Models\Subject;
 use App\Services\AcademicPolicy;
@@ -277,10 +276,13 @@ class ScheduleRecordsController extends Controller
     /** @return Collection<int, Student> */
     private function roster(Schedule $schedule): Collection
     {
-        return Student::with('user')->where('class_id', $schedule->class_id)
+        return Student::with('user')
             ->whereHas('user', fn ($query) => $query->whereHas('role', fn ($role) => $role->where('name', 'Student')))
-            ->whereHas('enrollments', fn ($query) => $query->forClass($schedule->class_id)
-                ->where('subject_id', $schedule->subject_id)->where('status', StudentEnrollment::APPROVED))
+            ->whereHas('enrollments', fn ($query) => $query->active()->where('subject_id', $schedule->subject_id)
+                ->where(fn ($enrollment) => $enrollment
+                    ->whereHas('courseOffering', fn ($offering) => $offering->where('class_id', $schedule->class_id))
+                    ->orWhere(fn ($legacy) => $legacy->whereNull('course_offering_id')
+                        ->where('students.class_id', $schedule->class_id))))
             ->orderBy('student_code')->get();
     }
 

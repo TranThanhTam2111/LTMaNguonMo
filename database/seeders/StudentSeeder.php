@@ -25,7 +25,7 @@ class StudentSeeder extends Seeder
             'CNTT01' => [
                 [
                     'name' => 'Le Van Cuong',
-                    'email' => 'cuong@huit.edu.vn',
+                    'email' => 'sv001@huit.edu.vn',
                     'student_code' => 'SV001',
                     'phone' => '0911111111',
                     'gender' => 'Nam',
@@ -36,7 +36,7 @@ class StudentSeeder extends Seeder
             'QTKD01' => [
                 [
                     'name' => 'Pham Thi Dung',
-                    'email' => 'dung@huit.edu.vn',
+                    'email' => 'sv002@huit.edu.vn',
                     'student_code' => 'SV002',
                     'phone' => '0922222222',
                     'gender' => 'Nữ',

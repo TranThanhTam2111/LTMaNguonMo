@@ -19,7 +19,7 @@
             <div class="table-scroll">
                 <table>
                     <thead>
-                        <tr><th scope="col">Môn học</th><th scope="col">Tín chỉ</th><th scope="col">Chuyên cần</th><th scope="col">Giữa kỳ</th><th scope="col">Cuối kỳ</th><th scope="col">Tổng kết</th></tr>
+                        <tr><th scope="col">Môn học</th><th scope="col">Tín chỉ</th><th scope="col">Chuyên cần</th><th scope="col">Giữa kỳ</th><th scope="col">Cuối kỳ</th><th scope="col">Tổng kết</th><th scope="col">Kết quả</th></tr>
                     </thead>
                     <tbody>
                         @foreach ($semester['records'] as $grade)
@@ -29,12 +29,21 @@
                                 @foreach ([$grade->attendance_score, $grade->midterm_score, $grade->final_score, $grade->overall_score] as $score)
                                     <td>{{ $score === null ? '—' : number_format($score, 2, ',', '.') }}</td>
                                 @endforeach
+                                <td>
+                                    @if ($grade->overall_score === null)
+                                        —
+                                    @elseif ($grade->overall_score < 4)
+                                        <strong>Rớt</strong>
+                                    @else
+                                        Đạt
+                                    @endif
+                                </td>
                             </tr>
                         @endforeach
                     </tbody>
                     <tfoot>
                         <tr>
-                            <td colspan="6">
+                            <td colspan="7">
                                 <strong>Điểm trung bình học kỳ</strong>
                                 {{ $semester['average'] === null ? '—' : number_format($semester['average'], 2, ',', '.') }}
                                 · <strong>GPA học kỳ</strong>

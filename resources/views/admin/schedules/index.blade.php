@@ -30,11 +30,22 @@
         <form action="{{ route('admin.schedules.index') }}"
               method="GET" class="row g-2 mb-3">
 
-            <div class="col-md-7">
+            <div class="col-md-4">
                 <input type="text" name="keyword"
                        class="form-control"
                        value="{{ request('keyword') }}"
                        placeholder="Tìm giảng viên, lớp, môn học, phòng...">
+            </div>
+
+            <div class="col-md-3">
+                <select name="department_id" class="form-select" aria-label="Khoa của môn học">
+                    <option value="">Tất cả khoa</option>
+                    @foreach ($departments as $department)
+                        <option value="{{ $department->id }}" @selected($departmentId == $department->id)>
+                            {{ $department->department_name }}
+                        </option>
+                    @endforeach
+                </select>
             </div>
 
             <div class="col-md-3">
@@ -113,6 +124,9 @@
                             <td>
                                 <div class="fw-medium">
                                     {{ $item->subject?->subject_name ?? 'Chưa có môn học' }}
+                                </div>
+                                <div class="small text-secondary">
+                                    {{ $item->subject?->major?->department?->department_name ?? 'Chưa xác định khoa' }}
                                 </div>
 
                                 <small class="text-muted">

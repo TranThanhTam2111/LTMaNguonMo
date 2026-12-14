@@ -36,13 +36,15 @@ class EnrollmentController extends Controller
         $classes = DB::query()->fromSub($pairs, 'pairs')
             ->join('school_classes as classes', 'classes.id', '=', 'pairs.class_id')
             ->join('departments', 'departments.id', '=', 'classes.department_id')
+            ->whereNull('classes.deleted_at')
+            ->whereNull('subjects.deleted_at')
             ->join('subjects', 'subjects.id', '=', 'pairs.subject_id')
             ->leftJoin('course_offerings as offerings', function ($join): void {
                 $join->on('offerings.class_id', '=', 'pairs.class_id')->on('offerings.subject_id', '=', 'pairs.subject_id');
             })
             ->leftJoinSub($counts, 'counts', 'counts.course_offering_id', '=', 'offerings.id')
             ->select('pairs.*', 'classes.class_code', 'classes.class_name', 'subjects.subject_code', 'subjects.subject_name',
-                'classes.department_id', 'departments.department_name', 'offerings.minimum_enrollment', 'offerings.capacity',
+                'classes.department_id', 'departments.department_name', 'offerings.capacity',
                 'offerings.registration_semester')
             ->selectRaw('COALESCE(offerings.status, ?) AS status, COALESCE(counts.registered, 0) AS registered', [CourseOffering::COLLECTING])
             ->selectRaw('EXISTS (SELECT 1 FROM schedules WHERE schedules.class_id = pairs.class_id AND schedules.subject_id = pairs.subject_id) AS has_schedule')
@@ -63,11 +65,10 @@ class EnrollmentController extends Controller
     public function settings(Request $request, SchoolClass $schoolClass, Subject $subject, EnrollmentQueue $queue): RedirectResponse
     {
         $data = $request->validate([
-            'minimum' => ['required', 'integer', 'between:1,10000'],
-            'capacity' => ['present', 'nullable', 'integer', 'between:1,10000', 'gte:minimum'],
+            'capacity' => ['present', 'nullable', 'integer', 'between:1,10000'],
             'registration_semester' => ['sometimes', 'required', 'string', 'max:50'],
         ], ['capacity.gte' => 'Số chỗ tối đa phải lớn hơn hoặc bằng sĩ số tối thiểu.']);
-        $queue->configure($schoolClass->id, $subject->id, (int) $data['minimum'], isset($data['capacity']) ? (int) $data['capacity'] : null, $data['registration_semester'] ?? null);
+        $queue->configure($schoolClass->id, $subject->id, isset($data['capacity']) ? (int) $data['capacity'] : null, $data['registration_semester'] ?? null);
 
         return back()->with('success', 'Đã lưu sĩ số lớp học phần.');
     }

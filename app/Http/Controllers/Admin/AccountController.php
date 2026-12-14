@@ -26,7 +26,7 @@ class AccountController extends Controller
         ]);
         $keyword = $filters['keyword'] ?? '';
         $roleId = $filters['role_id'] ?? null;
-        $accounts = User::with('role')
+        $accounts = User::with('role')->whereDoesntHave('archivedStudent')->whereDoesntHave('archivedTeacher')
             ->when($keyword !== '', fn ($query) => CatalogSearch::apply($query, $keyword, ['name', 'email', 'username']))
             ->when($roleId !== null, fn ($query) => $query->where('role_id', $roleId))
             ->orderBy('name')->orderBy('id')->paginate(20)->withQueryString();
@@ -36,6 +36,8 @@ class AccountController extends Controller
 
     public function form(?User $account = null): View
     {
+        abort_if($account?->hasArchivedProfile(), 404);
+
         return view('admin.accounts.form', [
             'account' => $account?->load(['student', 'teacher', 'role']),
             'roles' => Role::whereIn('name', ['Admin', 'Teacher', 'Student'])->orderBy('name')->get(),
@@ -46,6 +48,8 @@ class AccountController extends Controller
 
     public function save(Request $request, ?User $account = null): RedirectResponse
     {
+        abort_if($account?->hasArchivedProfile(), 404);
+
         $roleId = $request->validate([
             'role_id' => ['required', 'integer', Rule::exists('roles', 'id')->whereIn('name', ['Admin', 'Teacher', 'Student'])],
         ])['role_id'];
@@ -72,7 +76,7 @@ class AccountController extends Controller
                 },
             ],
             'student_code' => [Rule::excludeIf(! $needsStudent), 'required', 'string', 'max:20', 'unique:students'],
-            'class_id' => [Rule::excludeIf(! $needsStudent), 'required', 'integer', 'exists:school_classes,id'],
+            'class_id' => [Rule::excludeIf(! $needsStudent), 'required', 'integer', \Illuminate\Validation\Rule::exists('school_classes', 'id')->whereNull('deleted_at')],
             'teacher_code' => [Rule::excludeIf(! $needsTeacher), 'required', 'string', 'max:20', 'unique:teachers'],
             'department_id' => [Rule::excludeIf(! $needsTeacher), 'required', 'integer', 'exists:departments,id'],
         ]);
@@ -104,6 +108,8 @@ class AccountController extends Controller
 
     public function status(Request $request, User $account): RedirectResponse
     {
+        abort_if($account?->hasArchivedProfile(), 404);
+
         $request->validate(['is_active' => ['required', 'boolean']]);
         if ($account->is($request->user())) {
             throw ValidationException::withMessages(['is_active' => 'Bạn không thể tự khóa tài khoản của mình.']);

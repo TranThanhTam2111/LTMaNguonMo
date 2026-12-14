@@ -33,7 +33,7 @@ class TeacherSeeder extends Seeder
             [
                 'code' => 'GV001',
                 'name' => 'Nguyen Van An',
-                'email' => 'an@huit.edu.vn',
+                'email' => 'an.gv@huit.edu.vn',
                 'department_id' => $cntt->id,
                 'phone' => '0901234001',
                 'gender' => 'Nam',
@@ -42,7 +42,7 @@ class TeacherSeeder extends Seeder
             [
                 'code' => 'GV002',
                 'name' => 'Tran Thi Binh',
-                'email' => 'binh@huit.edu.vn',
+                'email' => 'binh.gv@huit.edu.vn',
                 'department_id' => $cntt->id,
                 'phone' => '0901234002',
                 'gender' => 'Nữ',

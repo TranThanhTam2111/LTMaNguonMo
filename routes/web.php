@@ -60,6 +60,7 @@ Route::prefix('admin')->middleware(['auth', 'role:Admin'])->group(function () {
     Route::get('/students/{student}', [StudentController::class, 'show'])->whereNumber('student')->name('admin.students.show');
     Route::put('/students/{student}', [StudentController::class, 'update']);
     Route::delete('/students/{student}', [StudentController::class, 'destroy']);
+    Route::patch('/students/{student}/restore', [StudentController::class, 'restore'])->whereNumber('student')->name('admin.students.restore');
         // Quản lý lịch giảng dạy
     Route::resource('schedules', ScheduleController::class)->names([
     'index' => 'admin.schedules.index',
@@ -72,12 +73,13 @@ Route::prefix('admin')->middleware(['auth', 'role:Admin'])->group(function () {
 ]);
      
 // Quản lý giảng viên
-    Route::get('/teachers', [TeacherController::class, 'index']);
+    Route::get('/teachers', [TeacherController::class, 'index'])->name('admin.teachers.index');
     Route::get('/teachers/create', [TeacherController::class, 'create']);
     Route::post('/teachers', [TeacherController::class, 'store']);
     Route::get('/teachers/{teacher}/edit', [TeacherController::class, 'edit']);
     Route::put('/teachers/{teacher}', [TeacherController::class, 'update']);
     Route::delete('/teachers/{teacher}', [TeacherController::class, 'destroy']);
+    Route::patch('/teachers/{teacher}/restore', [TeacherController::class, 'restore'])->whereNumber('teacher')->name('admin.teachers.restore');
 
 });
 
@@ -91,6 +93,8 @@ Route::prefix('teacher')->middleware(['auth', 'role:Teacher'])->group(function (
 
     Route::get('/schedules', [ScheduleRecordsController::class, 'teacherSchedule'])->name('teacher.schedules.index');
     Route::get('/profile', [ProfileController::class, 'show'])->name('teacher.profile');
+    Route::get('/notices/create', [\App\Http\Controllers\Teacher\NoticeController::class, 'create'])->name('teacher.notices.create');
+    Route::post('/notices', [\App\Http\Controllers\Teacher\NoticeController::class, 'store'])->name('teacher.notices.store');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('teacher.profile.update');
     Route::get('/schedules/{schedule}/attendance', [ScheduleRecordsController::class, 'attendance'])->name('teacher.attendance.show');
     Route::post('/schedules/{schedule}/attendance', [ScheduleRecordsController::class, 'saveAttendance'])->name('teacher.attendance.store');

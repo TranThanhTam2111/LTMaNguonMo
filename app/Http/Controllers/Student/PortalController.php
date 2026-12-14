@@ -9,7 +9,6 @@ use App\Models\Schedule;
 use App\Models\Student;
 use App\Models\StudentEnrollment;
 use App\Models\StudentNotice;
-use App\Models\Subject;
 use App\Services\EnrollmentQueue;
 use App\Services\AcademicPolicy;
 use Carbon\CarbonImmutable;
@@ -59,18 +58,19 @@ class PortalController extends Controller
     {
         $student = $this->student($request);
 
-        return view('student.courses', [
-            'subjects' => $this->availableSubjects($student)->orderBy('subject_code')->get(),
-            'enrolledStatuses' => $student->enrollments()->active()
-                ->forClass($student->class_id)->pluck('status', 'subject_id'),
-            'offerings' => CourseOffering::where('class_id', $student->class_id)
-                ->withOccupiedCount()->get()->keyBy('subject_id'),
-        ]);
+        $classes = Schedule::availableTo($student)->select('class_id', 'subject_id')->distinct()
+            ->with(['subject', 'schoolClass'])->orderBy('subject_id')->orderBy('class_id')->get();
+        $offerings = CourseOffering::whereIn('class_id', $classes->pluck('class_id')->unique())
+            ->withOccupiedCount()->get()->keyBy(fn (CourseOffering $offering) => $offering->class_id.':'.$offering->subject_id);
+        $enrolled = $student->enrollments()->active()->with('courseOffering')->get()->keyBy('subject_id');
+
+        return view('student.courses', compact('classes', 'offerings', 'enrolled'));
     }
 
     public function enroll(Request $request, int $subject, EnrollmentQueue $queue): RedirectResponse
     {
-        $enrollment = $queue->register($this->student($request), $subject);
+        $data = $request->validate(['class_id' => ['nullable', 'integer', 'min:1']]);
+        $enrollment = $queue->register($this->student($request), $subject, $data['class_id'] ?? null);
         $message = $enrollment->courseOffering->status === CourseOffering::OPENED
             ? 'Đăng ký thành công.'
             : 'Đã giữ chỗ. Lớp học phần đang chờ xét mở.';
@@ -80,7 +80,7 @@ class PortalController extends Controller
 
     public function enrollments(Request $request): View
     {
-        $enrollments = $this->student($request)->enrollments()->active()->with(['subject', 'courseOffering'])->latest()->get();
+        $enrollments = $this->student($request)->enrollments()->active()->with(['subject', 'courseOffering.schoolClass'])->latest()->get();
 
         return view('student.enrollments', [
             'enrollments' => $enrollments,
@@ -117,12 +117,8 @@ class PortalController extends Controller
             $reference = $weekStart->addDays($filters['day'] - 2);
         }
 
-        $query = $this->classSchedule($student)->opened()
-            ->with(['subject', 'teacher.user'])
-            ->when($scope === 'registered', fn (Builder $query) => $query->whereIn(
-                'subject_id',
-                $student->enrollments()->forClass($student->class_id)->where('status', StudentEnrollment::APPROVED)->select('subject_id'),
-            ));
+        $query = ($scope === 'registered' ? Schedule::registeredBy($student) : $this->classSchedule($student))
+            ->opened()->with(['subject', 'teacher.user']);
         $schedules = Schedule::calendar(
             $query,
             $mode === 'day' ? $reference : $weekStart,
@@ -233,11 +229,5 @@ class PortalController extends Controller
     private function classSchedule(Student $student): Builder
     {
         return Schedule::query()->where('class_id', $student->class_id);
-    }
-
-    /** @return Builder<Subject> */
-    private function availableSubjects(Student $student): Builder
-    {
-        return Subject::query()->whereIn('id', $this->classSchedule($student)->select('subject_id'));
     }
 }

@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CourseOffering extends Model
 {
+    public const MINIMUM_ENROLLMENT = 1;
+
     public const COLLECTING = 'collecting';
 
     public const OPENED = 'opened';
@@ -24,7 +26,7 @@ class CourseOffering extends Model
 
     public $timestamps = false;
 
-    protected $attributes = ['status' => self::COLLECTING];
+    protected $attributes = ['status' => self::COLLECTING, 'minimum_enrollment' => self::MINIMUM_ENROLLMENT];
 
     protected $fillable = ['class_id', 'subject_id', 'capacity', 'minimum_enrollment', 'status'];
 

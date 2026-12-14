@@ -20,6 +20,31 @@ class Schedule extends Model
             ->where('course_offerings.status', CourseOffering::OPENED));
     }
 
+    #[Scope]
+    protected function availableTo(Builder $query, Student $student): void
+    {
+        $major = $student->schoolClass?->major_id;
+        if ($major === null) {
+            $query->where('schedules.class_id', $student->class_id);
+
+            return;
+        }
+
+        $query->whereHas('schoolClass', fn (Builder $class) => $class->where('major_id', $major));
+    }
+
+    #[Scope]
+    protected function registeredBy(Builder $query, Student $student): void
+    {
+        $query->whereExists($student->enrollments()->getQuery()->active()->selectRaw('1')
+            ->whereColumn('student_enrollments.subject_id', 'schedules.subject_id')
+            ->where(fn (Builder $enrollment) => $enrollment
+                ->whereHas('courseOffering', fn (Builder $offering) => $offering
+                    ->whereColumn('course_offerings.class_id', 'schedules.class_id'))
+                ->orWhere(fn (Builder $legacy) => $legacy->whereNull('course_offering_id')
+                    ->where('schedules.class_id', $student->class_id))));
+    }
+
     protected $fillable = [
         'teacher_id',
         'class_id',

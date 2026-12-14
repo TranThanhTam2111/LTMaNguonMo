@@ -17,7 +17,7 @@ class CheckRole
             return redirect('/login');
         }
 
-        if (! $user->is_active) {
+        if (! $user->is_active || $user->hasArchivedProfile()) {
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();

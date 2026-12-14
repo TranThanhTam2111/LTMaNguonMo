@@ -10,7 +10,7 @@ class AuthController extends Controller
 {
     public function showLoginForm()
     {
-        if (Auth::check() && Auth::user()->is_active) {
+        if (Auth::check() && Auth::user()->is_active && ! Auth::user()->hasArchivedProfile()) {
             return $this->redirectByRole();
         }
 
@@ -27,10 +27,10 @@ class AuthController extends Controller
         $demoPassword = '12345678';
         $examples = [
             'admin@huit.edu.vn' => ['Admin', 'Admin'],
-            'an@huit.edu.vn' => ['Teacher', 'Giảng viên'],
+            'an.gv@huit.edu.vn' => ['Teacher', 'Giảng viên'],
             'sv153@huit.edu.vn' => ['Student', 'Sinh viên'],
         ];
-        $users = User::with('role')->where('is_active', true)
+        $users = User::with('role')->where('is_active', true)->whereDoesntHave('archivedStudent')->whereDoesntHave('archivedTeacher')
             ->whereIn('email', array_keys($examples))->get()->keyBy('email');
 
         $accounts = [];
@@ -58,6 +58,7 @@ class AuthController extends Controller
             $identifierField => $identifier,
             'password' => $credentials['password'],
             'is_active' => true,
+            fn ($query) => $query->whereDoesntHave('archivedStudent')->whereDoesntHave('archivedTeacher'),
         ], $request->boolean('remember'))) {
             $request->session()->regenerate();
 

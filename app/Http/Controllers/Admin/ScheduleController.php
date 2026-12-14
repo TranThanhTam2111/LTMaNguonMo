@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\CourseOffering;
+use App\Models\Department;
 use App\Models\Schedule;
 use App\Models\Teacher;
 use App\Models\SchoolClass;
@@ -23,9 +24,18 @@ class ScheduleController extends Controller
 
     public function index(Request $request)
     {
-        $query = Schedule::with(['teacher.user', 'schoolClass', 'subject', 'secondSlot'])->withCount('sessions');
+        $query = Schedule::with(['teacher.user', 'schoolClass', 'subject.major.department', 'secondSlot'])->withCount('sessions');
 
-        $keyword = $request->validate(['keyword' => ['nullable', 'string', 'max:150']])['keyword'] ?? '';
+        $filters = $request->validate([
+            'keyword' => ['nullable', 'string', 'max:150'],
+            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+        ]);
+        $keyword = $filters['keyword'] ?? '';
+        $departmentId = $filters['department_id'] ?? null;
+        $departments = Department::orderBy('department_name')->get(['id', 'department_name']);
+        if ($departmentId !== null) {
+            $query->whereHas('subject.major', fn ($major) => $major->where('department_id', $departmentId));
+        }
         if ($keyword !== '') {
             $query->join('teachers', 'teachers.id', '=', 'schedules.teacher_id')
                 ->join('users', 'users.id', '=', 'teachers.user_id')
@@ -48,7 +58,7 @@ class ScheduleController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        return view('admin.schedules.index', compact('schedules'));
+        return view('admin.schedules.index', compact('schedules', 'departments', 'departmentId'));
     }
 
     public function create()
@@ -119,9 +129,9 @@ class ScheduleController extends Controller
         $planned = $schedule === null || $schedule->starts_on !== null || $request->filled('starts_on');
         $metadata = $planned ? 'required' : 'nullable';
         $data = $request->validate([
-            'teacher_id' => 'required|exists:teachers,id',
-            'class_id' => 'required|exists:school_classes,id',
-            'subject_id' => 'required|exists:subjects,id',
+            'teacher_id' => ['required', \Illuminate\Validation\Rule::exists('teachers', 'id')->whereNull('deleted_at')],
+            'class_id' => ['required', \Illuminate\Validation\Rule::exists('school_classes', 'id')->whereNull('deleted_at')],
+            'subject_id' => ['required', \Illuminate\Validation\Rule::exists('subjects', 'id')->whereNull('deleted_at')],
             'type' => $planned ? 'required|in:theory,practice' : 'nullable|string|max:100',
             'day_of_week' => 'required|integer|between:2,8',
             'start_period' => 'required|integer|min:1|max:20',

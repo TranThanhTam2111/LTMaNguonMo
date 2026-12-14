@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Schedule;
 use App\Models\Student;
-use App\Models\StudentEnrollment;
 use App\Models\User;
 use App\Models\Role;
 use App\Models\SchoolClass;
@@ -28,10 +27,12 @@ class StudentController extends Controller
     {
         $keyword = $request->validate(['keyword' => ['nullable', 'string', 'max:150']])['keyword'] ?? '';
 
+        $archived = $request->boolean('archived');
         $students = Student::with([
             'user',
             'schoolClass.major',
         ])
+        ->when($archived, fn ($query) => $query->onlyTrashed())
         ->when($keyword !== '', function ($query) use ($keyword): void {
             $query->join('users', 'users.id', '=', 'students.user_id')
                 ->join('school_classes', 'school_classes.id', '=', 'students.class_id')->select('students.*');
@@ -41,18 +42,14 @@ class StudentController extends Controller
         ->paginate(15)
         ->withQueryString();
 
-        return view('admin.students.index', compact('students', 'keyword'));
+        return view('admin.students.index', compact('students', 'keyword', 'archived'));
     }
 
     public function show(Student $student): View
     {
         $student->load(['user', 'schoolClass']);
         $enrollments = $student->enrollments()->active()->with(['subject', 'courseOffering'])->latest()->get();
-        $approvedSubjects = $student->enrollments()->forClass($student->class_id)
-            ->where('status', StudentEnrollment::APPROVED)->select('subject_id');
-        $schedulesBySubject = Schedule::query()
-            ->where('class_id', $student->class_id)
-            ->whereIn('subject_id', $approvedSubjects)
+        $schedulesBySubject = Schedule::registeredBy($student)
             ->with('teacher.user')
             ->orderBy('day_of_week')
             ->orderBy('start_period')
@@ -80,7 +77,7 @@ class StudentController extends Controller
             'email' => 'required|email|max:255|unique:users,email',
             'password' => 'required|string|min:8',
             'student_code' => 'required|string|max:20|unique:students,student_code',
-            'class_id' => 'required|exists:school_classes,id',
+            'class_id' => ['required', \Illuminate\Validation\Rule::exists('school_classes', 'id')->whereNull('deleted_at')],
             'cohort' => ['sometimes', 'nullable', 'bail', 'regex:/^[0-9]{4}-[0-9]{4}$/', $this->validateCohort(...)],
             'phone' => 'nullable|string|max:15',
             'gender' => 'nullable|in:Nam,Nữ,Khác',
@@ -163,7 +160,7 @@ public function update(Request $request, Student $student)
             'max:20',
             Rule::unique('students', 'student_code')->ignore($student->id),
         ],
-        'class_id' => 'required|exists:school_classes,id',
+        'class_id' => ['required', \Illuminate\Validation\Rule::exists('school_classes', 'id')->whereNull('deleted_at')],
         'cohort' => ['sometimes', 'nullable', 'bail', 'regex:/^[0-9]{4}-[0-9]{4}$/', $this->validateCohort(...)],
         'phone' => 'nullable|string|max:15',
         'gender' => 'nullable|in:Nam,Nữ,Khác',
@@ -202,15 +199,17 @@ public function update(Request $request, Student $student)
     return redirect('/admin/students')
         ->with('success', 'Cập nhật thông tin sinh viên thành công!');
 }
-// Xóa sinh viên
-public function destroy(Student $student)
-{
-    DB::transaction(function () use ($student) {
-        // Xóa tài khoản, thông tin sinh viên sẽ tự động xóa theo
-        $student->user()->delete();
-    });
+    public function destroy(Student $student)
+    {
+        $student->delete();
 
-    return redirect('/admin/students')
-        ->with('success', 'Xóa sinh viên thành công!');
-}
+        return to_route('admin.students.index')->with('success', 'Đã chuyển sinh viên vào danh sách đã xóa.');
+    }
+
+    public function restore(int $student)
+    {
+        Student::onlyTrashed()->findOrFail($student)->restore();
+
+        return to_route('admin.students.index', ['archived' => 1])->with('success', 'Đã khôi phục sinh viên.');
+    }
 }

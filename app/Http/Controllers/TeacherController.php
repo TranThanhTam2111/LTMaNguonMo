@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Schedule;
 use App\Models\Teacher;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -15,7 +16,9 @@ class TeacherController extends Controller
     public function index(Request $request)
     {
         $keyword = $request->validate(['keyword' => ['nullable', 'string', 'max:150']])['keyword'] ?? '';
+        $archived = $request->boolean('archived');
         $teachers = Teacher::with(['user', 'department'])
+            ->when($archived, fn ($query) => $query->onlyTrashed())
             ->when($keyword !== '', function ($query) use ($keyword): void {
                 $query->join('users', 'users.id', '=', 'teachers.user_id')->select('teachers.*');
                 CatalogSearch::apply($query, $keyword, ['users.name', 'teachers.teacher_code', 'users.email']);
@@ -31,7 +34,7 @@ class TeacherController extends Controller
             ->orderBy('department_name')
             ->get();
 
-        return view('admin.teachers.index', compact('teachers', 'departments'));
+        return view('admin.teachers.index', compact('teachers', 'departments', 'archived'));
     }
 
     // Hiển thị form thêm
@@ -148,17 +151,21 @@ class TeacherController extends Controller
     // Xóa giảng viên
     public function destroy(Teacher $teacher)
     {
-        if ($teacher->classes()->exists()) {
+        if ($teacher->classes()->withTrashed()->exists() || Schedule::where('teacher_id', $teacher->id)->exists()) {
             return back()->with('error',
-                'Không thể xóa giảng viên đang được phân công phụ trách lớp.');
+                'Giảng viên đang có lớp phụ trách hoặc lịch giảng dạy.');
         }
 
-        DB::transaction(function () use ($teacher) {
-            $user = $teacher->user;
-            $user->delete();
-        });
+        $teacher->delete();
 
         return redirect('/admin/teachers')
-            ->with('success', 'Xóa giảng viên thành công!');
+            ->with('success', 'Đã chuyển giảng viên vào danh sách đã xóa.');
+    }
+
+    public function restore(int $teacher)
+    {
+        Teacher::onlyTrashed()->findOrFail($teacher)->restore();
+
+        return to_route('admin.teachers.index', ['archived' => 1])->with('success', 'Đã khôi phục giảng viên.');
     }
 }

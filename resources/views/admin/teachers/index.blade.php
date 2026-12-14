@@ -7,9 +7,16 @@
 <div class="card shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center">
         <h6 class="mb-0 fw-bold">Danh sách giảng viên</h6>
+        <div class="d-flex gap-2">
+            <a class="btn btn-outline-secondary" href="{{ route('admin.teachers.index', $archived ? [] : ['archived' => 1]) }}">
+                {{ $archived ? 'Danh sách hiện tại' : 'Đã xóa' }}
+            </a>
+            @unless ($archived)
         <a href="{{ url('/admin/teachers/create') }}" class="btn btn-primary btn-sm">
             <i class="bi bi-plus-lg"></i> Thêm giảng viên
         </a>
+            @endunless
+        </div>
     </div>
 
     <div class="card-body">
@@ -34,6 +41,9 @@
 
         {{-- Tìm kiếm và lọc --}}
         <form action="{{ url('/admin/teachers') }}" method="GET" class="row g-2 mb-3">
+            @if ($archived)
+                <input type="hidden" name="archived" value="1">
+            @endif
             <div class="col-md-5">
                 <input
                     type="text"
@@ -60,7 +70,7 @@
                 <button type="submit" class="btn btn-primary">
                     <i class="bi bi-search"></i> Tìm kiếm
                 </button>
-                <a href="{{ url('/admin/teachers') }}" class="btn btn-secondary">
+                <a href="{{ route('admin.teachers.index', $archived ? ['archived' => 1] : []) }}" class="btn btn-secondary">
                     Làm mới
                 </a>
             </div>
@@ -102,6 +112,13 @@
                             <td>{{ $teacher->phone ?? '-' }}</td>
 
                             <td class="text-center">
+                                @if ($archived)
+                                    <form method="post" action="{{ route('admin.teachers.restore', $teacher) }}">
+                                        @csrf
+                                        @method('PATCH')
+                                        <button class="btn btn-outline-primary btn-sm">Khôi phục</button>
+                                    </form>
+                                @else
                                 <a href="{{ url('/admin/teachers/'.$teacher->id.'/edit') }}"
                                    class="btn btn-warning btn-sm">
                                     <i class="bi bi-pencil"></i> Sửa
@@ -118,6 +135,7 @@
                                         <i class="bi bi-trash"></i> Xóa
                                     </button>
                                 </form>
+                                @endif
                             </td>
                         </tr>
                     @empty

@@ -18,7 +18,12 @@
                             @php($classStatus = $enrollment->courseOffering?->status ?? \App\Models\CourseOffering::COLLECTING)
                             <tr>
                                 <td>{{ $enrollment->subject->subject_code }}</td>
-                                <td>{{ $enrollment->subject->subject_name }}</td>
+                                <td>
+                                    {{ $enrollment->subject->subject_name }}
+                                    @if ($enrollment->courseOffering)
+                                        <div class="muted">{{ $enrollment->courseOffering->schoolClass->class_code }}</div>
+                                    @endif
+                                </td>
                                 <td>{{ $enrollment->subject->credits }}</td>
                                 <td>{{ $enrollment->created_at->format('d/m/Y') }}</td>
                                 <td>
@@ -32,13 +37,15 @@
                                     @endif
                                 </td>
                                 <td>
-                                    @unless ($classStatus === \App\Models\CourseOffering::CANCELLED)
+                                    @if ($classStatus === \App\Models\CourseOffering::COLLECTING)
                                         <form method="post" action="{{ route('student.enrollments.destroy', $enrollment->subject_id) }}">
                                             @csrf
                                             @method('DELETE')
                                             <button class="button danger" type="submit" aria-label="Hủy đăng ký {{ $enrollment->subject->subject_name }}">Hủy đăng ký</button>
                                         </form>
-                                    @endunless
+                                    @elseif ($classStatus === \App\Models\CourseOffering::OPENED)
+                                        <span class="muted">Đã khóa hủy đăng ký</span>
+                                    @endif
                                 </td>
                             </tr>
                         @endforeach

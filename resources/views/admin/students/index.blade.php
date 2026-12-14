@@ -7,7 +7,10 @@
 <div class="container-fluid">
 
     <div class="d-flex justify-content-between align-items-center mb-3">
-        <h5 class="mb-0">Danh sách sinh viên</h5>
+        <h5 class="mb-0">{{ $archived ? 'Sinh viên đã xóa' : 'Danh sách sinh viên' }}</h5>
+        <a href="{{ route('admin.students.index', $archived ? [] : ['archived' => 1]) }}" class="btn btn-outline-secondary btn-sm">
+            {{ $archived ? 'Sinh viên hiện tại' : 'Đã xóa' }}
+        </a>
         <a href="{{ url('/admin/students/create') }}" class="btn btn-primary btn-sm">
         <i class="bi bi-plus-circle"></i> Thêm sinh viên
         </a>
@@ -18,6 +21,9 @@
 
             {{-- Tìm kiếm --}}
             <form action="{{ url('/admin/students') }}" method="GET" class="row g-2 mb-3">
+                @if ($archived)
+                    <input type="hidden" name="archived" value="1">
+                @endif
                 <div class="col-md-5">
                     <input
                         type="text"
@@ -35,7 +41,7 @@
                 </div>
 
                 <div class="col-md-2">
-                    <a href="{{ url('/admin/students') }}" class="btn btn-secondary w-100">
+                    <a href="{{ route('admin.students.index', $archived ? ['archived' => 1] : []) }}" class="btn btn-secondary w-100">
                         Làm mới
                     </a>
                 </div>
@@ -62,16 +68,27 @@
                                 <td>{{ $students->firstItem() + $loop->index }}</td>
                                 <td>{{ $student->student_code }}</td>
                                 <td>
+                                    @if ($archived)
+                                        {{ $student->user->name ?? $student->student_code }}
+                                    @else
                                     <a href="{{ route('admin.students.show', ['student' => $student, ...request()->only(['keyword', 'page'])]) }}"
                                         class="fw-semibold link-primary">
                                         {{ $student->user->name ?? $student->student_code }}
                                     </a>
+                                    @endif
                                 </td>
                                 <td>{{ $student->schoolClass->class_code ?? 'Chưa có' }}</td>
                                 <td>{{ $student->schoolClass->major->major_name ?? 'Chưa có' }}</td>
                                 <td>{{ $student->cohort ?: 'Chưa có' }}</td>
                                 <td>{{ $student->user->email ?? 'Chưa có' }}</td>
                                 <td>
+                                    @if ($archived)
+                                        <form method="post" action="{{ route('admin.students.restore', $student) }}">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit" class="btn btn-primary btn-sm">Khôi phục</button>
+                                        </form>
+                                    @else
                                     <a href="{{ url('/admin/students/' . $student->id . '/edit') }}"
                                         class="btn btn-warning btn-sm">
                                     <i class="bi bi-pencil-square"></i> Sửa
@@ -88,6 +105,7 @@
         <i class="bi bi-trash"></i> Xóa
     </button>
 </form>
+                                    @endif
                                 </td>
                             </tr>
                         @empty

@@ -54,4 +54,19 @@ class User extends Authenticatable
     {
         return $this->hasOne(Student::class);
     }
+
+    public function archivedTeacher(): HasOne
+    {
+        return $this->hasOne(Teacher::class)->onlyTrashed();
+    }
+
+    public function hasArchivedProfile(): bool
+    {
+        return $this->archivedStudent()->exists() || $this->archivedTeacher()->exists();
+    }
+
+    public function archivedStudent(): HasOne
+    {
+        return $this->hasOne(Student::class)->onlyTrashed();
+    }
 }
