@@ -1,9 +1,15 @@
--- --------------------------------------------------------
--- Host:                         127.0.0.1
--- Server version:               8.4.3 - MySQL Community Server - GPL
--- Server OS:                    Win64
--- HeidiSQL Version:             12.8.0.6908
--- --------------------------------------------------------
+-- =======================================================================
+-- ĐỒ ÁN MÔN HỌC: LẬP TRÌNH MÃ NGUỒN MỞ - TRƯỜNG ĐẠI HỌC CÔNG THƯƠNG TP.HCM (HUIT)
+-- ĐỀ TÀI: WEBSITE QUẢN LÝ SINH VIÊN & LỚP HỌC
+-- HỆ QUẢN TRỊ CSDL: MySQL 8
+-- TỔNG SỐ BẢNG TRONG BẢN SAO LƯU: 19
+-- =======================================================================
+
+-- LUỒNG DỮ LIỆU
+-- Tài khoản: roles → users → students / teachers.
+-- Đào tạo: departments → majors → school_classes / subjects.
+-- Giảng dạy: teachers + subjects → teacher_subject (phân công môn).
+-- Lịch học: teachers + school_classes + subjects → schedules.
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
 /*!40101 SET NAMES utf8 */;
@@ -14,15 +20,12 @@
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
+-- 1. CẤU TRÚC BẢNG
+-- Chọn một database MySQL mới, trống trước khi chạy file sao lưu này.
+-- Để cài website phiên bản hiện tại, làm theo README.md.
 
--- Dumping database structure for quan_ly_sinh_vien
-DROP DATABASE IF EXISTS `quan_ly_sinh_vien`;
-CREATE DATABASE IF NOT EXISTS `quan_ly_sinh_vien` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
-USE `quan_ly_sinh_vien`;
-
--- Dumping structure for table quan_ly_sinh_vien.cache
-DROP TABLE IF EXISTS `cache`;
-CREATE TABLE IF NOT EXISTS `cache` (
+-- BẢNG 01 · cache · Bộ nhớ đệm của Laravel
+CREATE TABLE `cache` (
   `key` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `value` mediumtext COLLATE utf8mb4_unicode_ci NOT NULL,
   `expiration` bigint NOT NULL,
@@ -30,11 +33,8 @@ CREATE TABLE IF NOT EXISTS `cache` (
   KEY `cache_expiration_index` (`expiration`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Dumping data for table quan_ly_sinh_vien.cache: ~0 rows (approximately)
-
--- Dumping structure for table quan_ly_sinh_vien.cache_locks
-DROP TABLE IF EXISTS `cache_locks`;
-CREATE TABLE IF NOT EXISTS `cache_locks` (
+-- BẢNG 02 · cache_locks · Khóa bộ nhớ đệm
+CREATE TABLE `cache_locks` (
   `key` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `owner` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `expiration` bigint NOT NULL,
@@ -42,11 +42,8 @@ CREATE TABLE IF NOT EXISTS `cache_locks` (
   KEY `cache_locks_expiration_index` (`expiration`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Dumping data for table quan_ly_sinh_vien.cache_locks: ~0 rows (approximately)
-
--- Dumping structure for table quan_ly_sinh_vien.departments
-DROP TABLE IF EXISTS `departments`;
-CREATE TABLE IF NOT EXISTS `departments` (
+-- BẢNG 03 · departments · Danh mục khoa
+CREATE TABLE `departments` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `department_code` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
   `department_name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -57,14 +54,8 @@ CREATE TABLE IF NOT EXISTS `departments` (
   UNIQUE KEY `departments_department_code_unique` (`department_code`)
 ) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Dumping data for table quan_ly_sinh_vien.departments: ~2 rows (approximately)
-INSERT INTO `departments` (`id`, `department_code`, `department_name`, `description`, `created_at`, `updated_at`) VALUES
-	(1, 'CNTT', 'Công nghệ thông tin', 'Khoa Công nghệ thông tin', '2026-12-07 05:11:38', '2026-12-07 05:11:38'),
-	(2, 'TM', 'Thương mại', 'Khoa Thương mại', '2026-12-07 05:11:38', '2026-12-07 05:11:38');
-
--- Dumping structure for table quan_ly_sinh_vien.failed_jobs
-DROP TABLE IF EXISTS `failed_jobs`;
-CREATE TABLE IF NOT EXISTS `failed_jobs` (
+-- BẢNG 04 · failed_jobs · Các tác vụ chạy thất bại
+CREATE TABLE `failed_jobs` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `uuid` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `connection` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -77,11 +68,8 @@ CREATE TABLE IF NOT EXISTS `failed_jobs` (
   KEY `failed_jobs_connection_queue_failed_at_index` (`connection`,`queue`,`failed_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Dumping data for table quan_ly_sinh_vien.failed_jobs: ~0 rows (approximately)
-
--- Dumping structure for table quan_ly_sinh_vien.jobs
-DROP TABLE IF EXISTS `jobs`;
-CREATE TABLE IF NOT EXISTS `jobs` (
+-- BẢNG 05 · jobs · Tác vụ đang chờ chạy
+CREATE TABLE `jobs` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `queue` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `payload` longtext COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -93,11 +81,8 @@ CREATE TABLE IF NOT EXISTS `jobs` (
   KEY `jobs_queue_index` (`queue`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Dumping data for table quan_ly_sinh_vien.jobs: ~0 rows (approximately)
-
--- Dumping structure for table quan_ly_sinh_vien.job_batches
-DROP TABLE IF EXISTS `job_batches`;
-CREATE TABLE IF NOT EXISTS `job_batches` (
+-- BẢNG 06 · job_batches · Các nhóm tác vụ
+CREATE TABLE `job_batches` (
   `id` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `total_jobs` int NOT NULL,
@@ -111,11 +96,8 @@ CREATE TABLE IF NOT EXISTS `job_batches` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Dumping data for table quan_ly_sinh_vien.job_batches: ~0 rows (approximately)
-
--- Dumping structure for table quan_ly_sinh_vien.majors
-DROP TABLE IF EXISTS `majors`;
-CREATE TABLE IF NOT EXISTS `majors` (
+-- BẢNG 07 · majors · Danh mục ngành, mỗi ngành thuộc một khoa
+CREATE TABLE `majors` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `department_id` bigint unsigned NOT NULL,
   `major_code` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -129,54 +111,24 @@ CREATE TABLE IF NOT EXISTS `majors` (
   CONSTRAINT `majors_department_id_foreign` FOREIGN KEY (`department_id`) REFERENCES `departments` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Dumping data for table quan_ly_sinh_vien.majors: ~5 rows (approximately)
-INSERT INTO `majors` (`id`, `department_id`, `major_code`, `major_name`, `description`, `created_at`, `updated_at`) VALUES
-	(1, 1, 'CNTT', 'Công nghệ thông tin', 'Đào tạo về phát triển phần mềm, hệ thống máy tính và công nghệ số.', '2026-12-07 05:11:38', '2026-12-07 05:11:38'),
-	(2, 1, 'ATTT', 'An toàn thông tin', 'Đào tạo về bảo mật hệ thống, an ninh mạng và an toàn dữ liệu.', '2026-12-07 05:11:38', '2026-12-07 05:11:38'),
-	(3, 1, 'HTTT', 'Hệ thống thông tin', 'Đào tạo về phân tích, thiết kế và quản trị hệ thống thông tin.', '2026-12-07 05:11:38', '2026-12-07 05:11:38'),
-	(4, 2, 'TMĐT', 'Thương mại điện tử', 'Đào tạo về kinh doanh trực tuyến, marketing số và vận hành thương mại điện tử.', '2026-12-07 05:11:38', '2026-12-07 05:11:38'),
-	(5, 2, 'QTKD', 'Quản trị kinh doanh', 'Đào tạo về quản trị doanh nghiệp, kinh doanh và phát triển thị trường.', '2026-12-07 05:11:38', '2026-12-07 05:11:38');
-
--- Dumping structure for table quan_ly_sinh_vien.migrations
-DROP TABLE IF EXISTS `migrations`;
-CREATE TABLE IF NOT EXISTS `migrations` (
+-- BẢNG 08 · migrations · Lịch sử các lần Laravel tạo hoặc sửa bảng
+CREATE TABLE `migrations` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
   `migration` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `batch` int NOT NULL,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=15 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Dumping data for table quan_ly_sinh_vien.migrations: ~14 rows (approximately)
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES
-	(1, '0001_01_01_000000_create_users_table', 1),
-	(2, '0001_01_01_000001_create_cache_table', 1),
-	(3, '0001_01_01_000002_create_jobs_table', 1),
-	(4, '2026_11_30_131930_create_roles_table', 1),
-	(5, '2026_11_30_131946_create_departments_table', 1),
-	(6, '2026_11_30_131958_create_teachers_table', 1),
-	(7, '2026_11_30_132006_create_school_classes_table', 1),
-	(8, '2026_11_30_132030_create_students_table', 1),
-	(9, '2026_11_30_132037_add_role_id_to_users_table', 1),
-	(10, '2026_12_07_113326_create_majors_table', 1),
-	(11, '2026_12_07_113333_create_subjects_table', 1),
-	(12, '2026_12_07_113339_add_major_id_to_school_classes_table', 1),
-	(13, '2026_12_07_113345_create_teacher_subject_table', 1),
-	(14, '2026_12_10_142718_create_schedules_table', 2);
-
--- Dumping structure for table quan_ly_sinh_vien.password_reset_tokens
-DROP TABLE IF EXISTS `password_reset_tokens`;
-CREATE TABLE IF NOT EXISTS `password_reset_tokens` (
+-- BẢNG 09 · password_reset_tokens · Mã xác nhận đặt lại mật khẩu
+CREATE TABLE `password_reset_tokens` (
   `email` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `token` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Dumping data for table quan_ly_sinh_vien.password_reset_tokens: ~0 rows (approximately)
-
--- Dumping structure for table quan_ly_sinh_vien.roles
-DROP TABLE IF EXISTS `roles`;
-CREATE TABLE IF NOT EXISTS `roles` (
+-- BẢNG 10 · roles · Vai trò quản trị, giảng viên và sinh viên
+CREATE TABLE `roles` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `name` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
   `description` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -186,15 +138,8 @@ CREATE TABLE IF NOT EXISTS `roles` (
   UNIQUE KEY `roles_name_unique` (`name`)
 ) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Dumping data for table quan_ly_sinh_vien.roles: ~3 rows (approximately)
-INSERT INTO `roles` (`id`, `name`, `description`, `created_at`, `updated_at`) VALUES
-	(1, 'Admin', 'Quản trị viên hệ thống', '2026-12-07 05:11:38', '2026-12-07 05:11:38'),
-	(2, 'Teacher', 'Giảng viên', '2026-12-07 05:11:38', '2026-12-07 05:11:38'),
-	(3, 'Student', 'Sinh viên', '2026-12-07 05:11:38', '2026-12-07 05:11:38');
-
--- Dumping structure for table quan_ly_sinh_vien.schedules
-DROP TABLE IF EXISTS `schedules`;
-CREATE TABLE IF NOT EXISTS `schedules` (
+-- BẢNG 11 · schedules · Lịch dạy theo giảng viên, lớp, môn, thứ, tiết và phòng
+CREATE TABLE `schedules` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `teacher_id` bigint unsigned NOT NULL,
   `class_id` bigint unsigned NOT NULL,
@@ -217,14 +162,8 @@ CREATE TABLE IF NOT EXISTS `schedules` (
   CONSTRAINT `schedules_teacher_id_foreign` FOREIGN KEY (`teacher_id`) REFERENCES `teachers` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Dumping data for table quan_ly_sinh_vien.schedules: ~2 rows (approximately)
-INSERT INTO `schedules` (`id`, `teacher_id`, `class_id`, `subject_id`, `type`, `day_of_week`, `start_period`, `end_period`, `start_time`, `end_time`, `room`, `created_at`, `updated_at`) VALUES
-	(2, 1, 1, 35, 'theory', 2, 1, 3, '06:30:00', '09:00:00', 'a200', '2026-12-10 07:59:30', '2026-12-10 07:59:30'),
-	(3, 8, 4, 10, 'theory', 5, 3, 5, '08:10:00', '11:10:00', 'a302', '2026-12-10 08:23:48', '2026-12-10 08:23:48');
-
--- Dumping structure for table quan_ly_sinh_vien.school_classes
-DROP TABLE IF EXISTS `school_classes`;
-CREATE TABLE IF NOT EXISTS `school_classes` (
+-- BẢNG 12 · school_classes · Lớp hành chính, mỗi lớp thuộc một ngành
+CREATE TABLE `school_classes` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `department_id` bigint unsigned NOT NULL,
   `major_id` bigint unsigned DEFAULT NULL,
@@ -244,27 +183,8 @@ CREATE TABLE IF NOT EXISTS `school_classes` (
   CONSTRAINT `school_classes_teacher_id_foreign` FOREIGN KEY (`teacher_id`) REFERENCES `teachers` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB AUTO_INCREMENT=16 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Dumping data for table quan_ly_sinh_vien.school_classes: ~15 rows (approximately)
-INSERT INTO `school_classes` (`id`, `department_id`, `major_id`, `teacher_id`, `class_code`, `class_name`, `school_year`, `created_at`, `updated_at`) VALUES
-	(1, 1, 1, 1, 'CNTT01', 'Công nghệ thông tin 01', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
-	(2, 1, 1, 2, 'CNTT02', 'Công nghệ thông tin 02', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
-	(3, 1, 1, 3, 'CNTT03', 'Công nghệ thông tin 03', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
-	(4, 1, 2, 1, 'ATTT01', 'An toàn thông tin 01', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
-	(5, 1, 2, 2, 'ATTT02', 'An toàn thông tin 02', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
-	(6, 1, 2, 3, 'ATTT03', 'An toàn thông tin 03', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
-	(7, 1, 3, 1, 'HTTT01', 'Hệ thống thông tin 01', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
-	(8, 1, 3, 2, 'HTTT02', 'Hệ thống thông tin 02', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
-	(9, 1, 3, 3, 'HTTT03', 'Hệ thống thông tin 03', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
-	(10, 2, 4, 7, 'TMĐT01', 'Thương mại điện tử 01', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
-	(11, 2, 4, 8, 'TMĐT02', 'Thương mại điện tử 02', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
-	(12, 2, 4, 9, 'TMĐT03', 'Thương mại điện tử 03', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
-	(13, 2, 5, 7, 'QTKD01', 'Quản trị kinh doanh 01', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
-	(14, 2, 5, 8, 'QTKD02', 'Quản trị kinh doanh 02', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
-	(15, 2, 5, 9, 'QTKD03', 'Quản trị kinh doanh 03', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41');
-
--- Dumping structure for table quan_ly_sinh_vien.sessions
-DROP TABLE IF EXISTS `sessions`;
-CREATE TABLE IF NOT EXISTS `sessions` (
+-- BẢNG 13 · sessions · Phiên đăng nhập do Laravel quản lý
+CREATE TABLE `sessions` (
   `id` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `user_id` bigint unsigned DEFAULT NULL,
   `ip_address` varchar(45) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -276,13 +196,8 @@ CREATE TABLE IF NOT EXISTS `sessions` (
   KEY `sessions_last_activity_index` (`last_activity`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Dumping data for table quan_ly_sinh_vien.sessions: ~1 rows (approximately)
-INSERT INTO `sessions` (`id`, `user_id`, `ip_address`, `user_agent`, `payload`, `last_activity`) VALUES
-	('UzMiTeALvoFQc7oU2OCmlZ9pPg6TRBhXqJS3sKRj', 2, '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36', 'eyJfdG9rZW4iOiJVVDFqVE0yeFBCaWVwY0k1aVlWR3htanFvQXFLSW1yYVJySkV5aDAzIiwiX2ZsYXNoIjp7Im9sZCI6W10sIm5ldyI6W119LCJfcHJldmlvdXMiOnsidXJsIjoiaHR0cDpcL1wvMTI3LjAuMC4xOjgwMDBcL3RlYWNoZXJcL2Fzc2lnbm1lbnRzP3V0bV9zb3VyY2U9Y2hhdGdwdC5jb20iLCJyb3V0ZSI6InRlYWNoZXIuYXNzaWdubWVudHMuaW5kZXgifSwidXJsIjp7ImludGVuZGVkIjoiaHR0cDpcL1wvMTI3LjAuMC4xOjgwMDBcL2FkbWluXC9zY2hlZHVsZXM/ZGF5X29mX3dlZWs9JmtleXdvcmQ9In0sImxvZ2luX3dlYl81OWJhMzZhZGRjMmIyZjk0MDE1ODBmMDE0YzdmNThlYTRlMzA5ODlkIjoyLCJwYXNzd29yZF9oYXNoX3dlYiI6ImMwZDA4NThkYmVkODY1Nzc5Yjk2NDVjZDQwZjM5MmVmZjMwOWUxOTNiMzUwNWM5MmFiOTI4MmY2MGE0ODJlZTQifQ==', 1796918703);
-
--- Dumping structure for table quan_ly_sinh_vien.students
-DROP TABLE IF EXISTS `students`;
-CREATE TABLE IF NOT EXISTS `students` (
+-- BẢNG 14 · students · Hồ sơ sinh viên, liên kết tài khoản và lớp hành chính
+CREATE TABLE `students` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `user_id` bigint unsigned NOT NULL,
   `class_id` bigint unsigned NOT NULL,
@@ -301,7 +216,146 @@ CREATE TABLE IF NOT EXISTS `students` (
   CONSTRAINT `students_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=752 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Dumping data for table quan_ly_sinh_vien.students: ~751 rows (approximately)
+-- BẢNG 15 · subjects · Danh mục môn học và số tín chỉ
+CREATE TABLE `subjects` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `major_id` bigint unsigned NOT NULL,
+  `subject_code` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `subject_name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `credits` tinyint unsigned NOT NULL DEFAULT '3',
+  `description` text COLLATE utf8mb4_unicode_ci,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `subjects_subject_code_unique` (`subject_code`),
+  KEY `subjects_major_id_foreign` (`major_id`),
+  CONSTRAINT `subjects_major_id_foreign` FOREIGN KEY (`major_id`) REFERENCES `majors` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB AUTO_INCREMENT=36 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- BẢNG 16 · teachers · Hồ sơ giảng viên, liên kết tài khoản và khoa
+CREATE TABLE `teachers` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `department_id` bigint unsigned NOT NULL,
+  `teacher_code` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `phone` varchar(15) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `gender` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `date_of_birth` date DEFAULT NULL,
+  `address` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `teachers_user_id_unique` (`user_id`),
+  UNIQUE KEY `teachers_teacher_code_unique` (`teacher_code`),
+  KEY `teachers_department_id_foreign` (`department_id`),
+  CONSTRAINT `teachers_department_id_foreign` FOREIGN KEY (`department_id`) REFERENCES `departments` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `teachers_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB AUTO_INCREMENT=12 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- BẢNG 17 · teacher_subject · Liên kết giảng viên với môn được phân công
+CREATE TABLE `teacher_subject` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `teacher_id` bigint unsigned NOT NULL,
+  `subject_id` bigint unsigned NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `teacher_subject_unique` (`teacher_id`,`subject_id`),
+  KEY `teacher_subject_subject_id_foreign` (`subject_id`),
+  CONSTRAINT `teacher_subject_subject_id_foreign` FOREIGN KEY (`subject_id`) REFERENCES `subjects` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `teacher_subject_teacher_id_foreign` FOREIGN KEY (`teacher_id`) REFERENCES `teachers` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB AUTO_INCREMENT=141 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- BẢNG 18 · teacher_subject_backup_20261210 · Dữ liệu sao lưu phân công ngày 10/12/2026
+CREATE TABLE `teacher_subject_backup_20261210` (
+  `id` bigint unsigned NOT NULL DEFAULT '0',
+  `teacher_id` bigint unsigned NOT NULL,
+  `subject_id` bigint unsigned NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- BẢNG 19 · users · Tài khoản đăng nhập, email và vai trò
+CREATE TABLE `users` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `email` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `email_verified_at` timestamp NULL DEFAULT NULL,
+  `password` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `remember_token` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `role_id` bigint unsigned DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `users_email_unique` (`email`),
+  KEY `users_role_id_foreign` (`role_id`),
+  CONSTRAINT `users_role_id_foreign` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB AUTO_INCREMENT=764 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 2. DỮ LIỆU MẪU
+-- Mỗi lệnh INSERT thêm dữ liệu vào bảng ghi ngay bên trên.
+-- Phiên đăng nhập cũ được bỏ qua khi nạp dữ liệu mẫu.
+
+-- Danh mục khoa
+INSERT INTO `departments` (`id`, `department_code`, `department_name`, `description`, `created_at`, `updated_at`) VALUES
+	(1, 'CNTT', 'Công nghệ thông tin', 'Khoa Công nghệ thông tin', '2026-12-07 05:11:38', '2026-12-07 05:11:38'),
+	(2, 'TM', 'Thương mại', 'Khoa Thương mại', '2026-12-07 05:11:38', '2026-12-07 05:11:38');
+
+-- Danh mục ngành, mỗi ngành thuộc một khoa
+INSERT INTO `majors` (`id`, `department_id`, `major_code`, `major_name`, `description`, `created_at`, `updated_at`) VALUES
+	(1, 1, 'CNTT', 'Công nghệ thông tin', 'Đào tạo về phát triển phần mềm, hệ thống máy tính và công nghệ số.', '2026-12-07 05:11:38', '2026-12-07 05:11:38'),
+	(2, 1, 'ATTT', 'An toàn thông tin', 'Đào tạo về bảo mật hệ thống, an ninh mạng và an toàn dữ liệu.', '2026-12-07 05:11:38', '2026-12-07 05:11:38'),
+	(3, 1, 'HTTT', 'Hệ thống thông tin', 'Đào tạo về phân tích, thiết kế và quản trị hệ thống thông tin.', '2026-12-07 05:11:38', '2026-12-07 05:11:38'),
+	(4, 2, 'TMĐT', 'Thương mại điện tử', 'Đào tạo về kinh doanh trực tuyến, marketing số và vận hành thương mại điện tử.', '2026-12-07 05:11:38', '2026-12-07 05:11:38'),
+	(5, 2, 'QTKD', 'Quản trị kinh doanh', 'Đào tạo về quản trị doanh nghiệp, kinh doanh và phát triển thị trường.', '2026-12-07 05:11:38', '2026-12-07 05:11:38');
+
+-- Lịch sử các lần Laravel tạo hoặc sửa bảng
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES
+	(1, '0001_01_01_000000_create_users_table', 1),
+	(2, '0001_01_01_000001_create_cache_table', 1),
+	(3, '0001_01_01_000002_create_jobs_table', 1),
+	(4, '2026_11_30_131930_create_roles_table', 1),
+	(5, '2026_11_30_131946_create_departments_table', 1),
+	(6, '2026_11_30_131958_create_teachers_table', 1),
+	(7, '2026_11_30_132006_create_school_classes_table', 1),
+	(8, '2026_11_30_132030_create_students_table', 1),
+	(9, '2026_11_30_132037_add_role_id_to_users_table', 1),
+	(10, '2026_12_07_113326_create_majors_table', 1),
+	(11, '2026_12_07_113333_create_subjects_table', 1),
+	(12, '2026_12_07_113339_add_major_id_to_school_classes_table', 1),
+	(13, '2026_12_07_113345_create_teacher_subject_table', 1),
+	(14, '2026_12_10_142718_create_schedules_table', 2);
+
+-- Vai trò quản trị, giảng viên và sinh viên
+INSERT INTO `roles` (`id`, `name`, `description`, `created_at`, `updated_at`) VALUES
+	(1, 'Admin', 'Quản trị viên hệ thống', '2026-12-07 05:11:38', '2026-12-07 05:11:38'),
+	(2, 'Teacher', 'Giảng viên', '2026-12-07 05:11:38', '2026-12-07 05:11:38'),
+	(3, 'Student', 'Sinh viên', '2026-12-07 05:11:38', '2026-12-07 05:11:38');
+
+-- Lịch dạy theo giảng viên, lớp, môn, thứ, tiết và phòng
+INSERT INTO `schedules` (`id`, `teacher_id`, `class_id`, `subject_id`, `type`, `day_of_week`, `start_period`, `end_period`, `start_time`, `end_time`, `room`, `created_at`, `updated_at`) VALUES
+	(2, 1, 1, 35, 'theory', 2, 1, 3, '06:30:00', '09:00:00', 'a200', '2026-12-10 07:59:30', '2026-12-10 07:59:30'),
+	(3, 8, 4, 10, 'theory', 5, 3, 5, '08:10:00', '11:10:00', 'a302', '2026-12-10 08:23:48', '2026-12-10 08:23:48');
+
+-- Lớp hành chính, mỗi lớp thuộc một ngành
+INSERT INTO `school_classes` (`id`, `department_id`, `major_id`, `teacher_id`, `class_code`, `class_name`, `school_year`, `created_at`, `updated_at`) VALUES
+	(1, 1, 1, 1, 'CNTT01', 'Công nghệ thông tin 01', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
+	(2, 1, 1, 2, 'CNTT02', 'Công nghệ thông tin 02', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
+	(3, 1, 1, 3, 'CNTT03', 'Công nghệ thông tin 03', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
+	(4, 1, 2, 1, 'ATTT01', 'An toàn thông tin 01', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
+	(5, 1, 2, 2, 'ATTT02', 'An toàn thông tin 02', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
+	(6, 1, 2, 3, 'ATTT03', 'An toàn thông tin 03', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
+	(7, 1, 3, 1, 'HTTT01', 'Hệ thống thông tin 01', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
+	(8, 1, 3, 2, 'HTTT02', 'Hệ thống thông tin 02', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
+	(9, 1, 3, 3, 'HTTT03', 'Hệ thống thông tin 03', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
+	(10, 2, 4, 7, 'TMĐT01', 'Thương mại điện tử 01', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
+	(11, 2, 4, 8, 'TMĐT02', 'Thương mại điện tử 02', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
+	(12, 2, 4, 9, 'TMĐT03', 'Thương mại điện tử 03', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
+	(13, 2, 5, 7, 'QTKD01', 'Quản trị kinh doanh 01', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
+	(14, 2, 5, 8, 'QTKD02', 'Quản trị kinh doanh 02', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
+	(15, 2, 5, 9, 'QTKD03', 'Quản trị kinh doanh 03', '2026-2027', '2026-12-07 05:11:41', '2026-12-07 05:11:41');
+
+-- Hồ sơ sinh viên, liên kết tài khoản và lớp hành chính
 INSERT INTO `students` (`id`, `user_id`, `class_id`, `student_code`, `phone`, `gender`, `date_of_birth`, `address`, `created_at`, `updated_at`) VALUES
 	(1, 12, 4, 'SV003', '0901000003', 'Nam', '2004-02-21', 'TP. Hồ Chí Minh', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
 	(2, 13, 4, 'SV004', '0901000004', 'Nữ', '2004-03-09', 'TP. Hồ Chí Minh', '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
@@ -1055,24 +1109,7 @@ INSERT INTO `students` (`id`, `user_id`, `class_id`, `student_code`, `phone`, `g
 	(750, 761, 12, 'SV750', '0901000750', 'Nữ', '2006-01-20', 'TP. Hồ Chí Minh', '2026-12-07 05:14:33', '2026-12-07 05:14:33'),
 	(751, 762, 11, 'SV06', '0747837487', NULL, '2001-02-03', NULL, '2026-12-07 06:08:31', '2026-12-07 06:23:00');
 
--- Dumping structure for table quan_ly_sinh_vien.subjects
-DROP TABLE IF EXISTS `subjects`;
-CREATE TABLE IF NOT EXISTS `subjects` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `major_id` bigint unsigned NOT NULL,
-  `subject_code` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `subject_name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `credits` tinyint unsigned NOT NULL DEFAULT '3',
-  `description` text COLLATE utf8mb4_unicode_ci,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `subjects_subject_code_unique` (`subject_code`),
-  KEY `subjects_major_id_foreign` (`major_id`),
-  CONSTRAINT `subjects_major_id_foreign` FOREIGN KEY (`major_id`) REFERENCES `majors` (`id`) ON DELETE RESTRICT
-) ENGINE=InnoDB AUTO_INCREMENT=36 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Dumping data for table quan_ly_sinh_vien.subjects: ~35 rows (approximately)
+-- Danh mục môn học và số tín chỉ
 INSERT INTO `subjects` (`id`, `major_id`, `subject_code`, `subject_name`, `credits`, `description`, `created_at`, `updated_at`) VALUES
 	(1, 1, 'CNTT01', 'Nhập môn lập trình', 3, 'Môn học thuộc ngành Công nghệ thông tin.', '2026-12-07 05:11:38', '2026-12-07 05:11:38'),
 	(2, 1, 'CNTT02', 'Cấu trúc dữ liệu và giải thuật', 3, 'Môn học thuộc ngành Công nghệ thông tin.', '2026-12-07 05:11:38', '2026-12-07 05:11:38'),
@@ -1110,28 +1147,7 @@ INSERT INTO `subjects` (`id`, `major_id`, `subject_code`, `subject_name`, `credi
 	(34, 5, 'QTKD06', 'Quản trị bán hàng', 3, 'Môn học thuộc ngành Quản trị kinh doanh.', '2026-12-07 05:11:38', '2026-12-07 05:11:38'),
 	(35, 5, 'QTKD07', 'Khởi nghiệp và đổi mới sáng tạo', 3, 'Môn học thuộc ngành Quản trị kinh doanh.', '2026-12-07 05:11:38', '2026-12-07 05:11:38');
 
--- Dumping structure for table quan_ly_sinh_vien.teachers
-DROP TABLE IF EXISTS `teachers`;
-CREATE TABLE IF NOT EXISTS `teachers` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `user_id` bigint unsigned NOT NULL,
-  `department_id` bigint unsigned NOT NULL,
-  `teacher_code` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `phone` varchar(15) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `gender` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `date_of_birth` date DEFAULT NULL,
-  `address` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `teachers_user_id_unique` (`user_id`),
-  UNIQUE KEY `teachers_teacher_code_unique` (`teacher_code`),
-  KEY `teachers_department_id_foreign` (`department_id`),
-  CONSTRAINT `teachers_department_id_foreign` FOREIGN KEY (`department_id`) REFERENCES `departments` (`id`) ON DELETE RESTRICT,
-  CONSTRAINT `teachers_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=12 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Dumping data for table quan_ly_sinh_vien.teachers: ~10 rows (approximately)
+-- Hồ sơ giảng viên, liên kết tài khoản và khoa
 INSERT INTO `teachers` (`id`, `user_id`, `department_id`, `teacher_code`, `phone`, `gender`, `date_of_birth`, `address`, `created_at`, `updated_at`) VALUES
 	(1, 2, 1, 'GV001', '0901234001', 'Nam', '1985-05-10', 'TP. Hồ Chí Minh', '2026-12-07 05:11:39', '2026-12-07 05:11:39'),
 	(2, 3, 1, 'GV002', '0901234009', 'Nữ', '1987-08-15', 'TP. Hồ Chí Minh', '2026-12-07 05:11:39', '2026-12-08 06:26:19'),
@@ -1144,22 +1160,7 @@ INSERT INTO `teachers` (`id`, `user_id`, `department_id`, `teacher_code`, `phone
 	(9, 10, 2, 'GV009', '0901234009', 'Nữ', '1990-01-16', 'TP. Hồ Chí Minh', '2026-12-07 05:11:40', '2026-12-07 05:11:40'),
 	(10, 11, 2, 'GV010', '0901234010', 'Nam', '1987-12-05', 'TP. Hồ Chí Minh', '2026-12-07 05:11:41', '2026-12-07 05:11:41');
 
--- Dumping structure for table quan_ly_sinh_vien.teacher_subject
-DROP TABLE IF EXISTS `teacher_subject`;
-CREATE TABLE IF NOT EXISTS `teacher_subject` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `teacher_id` bigint unsigned NOT NULL,
-  `subject_id` bigint unsigned NOT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `teacher_subject_unique` (`teacher_id`,`subject_id`),
-  KEY `teacher_subject_subject_id_foreign` (`subject_id`),
-  CONSTRAINT `teacher_subject_subject_id_foreign` FOREIGN KEY (`subject_id`) REFERENCES `subjects` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `teacher_subject_teacher_id_foreign` FOREIGN KEY (`teacher_id`) REFERENCES `teachers` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=141 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Dumping data for table quan_ly_sinh_vien.teacher_subject: ~35 rows (approximately)
+-- Liên kết giảng viên với môn được phân công
 INSERT INTO `teacher_subject` (`id`, `teacher_id`, `subject_id`, `created_at`, `updated_at`) VALUES
 	(106, 1, 1, '2026-12-10 16:04:19', '2026-12-10 16:04:19'),
 	(107, 1, 2, '2026-12-10 16:04:19', '2026-12-10 16:04:19'),
@@ -1197,17 +1198,7 @@ INSERT INTO `teacher_subject` (`id`, `teacher_id`, `subject_id`, `created_at`, `
 	(139, 10, 34, '2026-12-10 16:04:19', '2026-12-10 16:04:19'),
 	(140, 10, 35, '2026-12-10 16:04:19', '2026-12-10 16:04:19');
 
--- Dumping structure for table quan_ly_sinh_vien.teacher_subject_backup_20261210
-DROP TABLE IF EXISTS `teacher_subject_backup_20261210`;
-CREATE TABLE IF NOT EXISTS `teacher_subject_backup_20261210` (
-  `id` bigint unsigned NOT NULL DEFAULT '0',
-  `teacher_id` bigint unsigned NOT NULL,
-  `subject_id` bigint unsigned NOT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Dumping data for table quan_ly_sinh_vien.teacher_subject_backup_20261210: ~105 rows (approximately)
+-- Dữ liệu sao lưu phân công ngày 10/12/2026
 INSERT INTO `teacher_subject_backup_20261210` (`id`, `teacher_id`, `subject_id`, `created_at`, `updated_at`) VALUES
 	(1, 1, 1, '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
 	(2, 2, 1, '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
@@ -1315,25 +1306,7 @@ INSERT INTO `teacher_subject_backup_20261210` (`id`, `teacher_id`, `subject_id`,
 	(104, 10, 35, '2026-12-07 05:11:41', '2026-12-07 05:11:41'),
 	(105, 7, 35, '2026-12-07 05:11:41', '2026-12-07 05:11:41');
 
--- Dumping structure for table quan_ly_sinh_vien.users
-DROP TABLE IF EXISTS `users`;
-CREATE TABLE IF NOT EXISTS `users` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `email` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `email_verified_at` timestamp NULL DEFAULT NULL,
-  `password` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `remember_token` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  `role_id` bigint unsigned DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `users_email_unique` (`email`),
-  KEY `users_role_id_foreign` (`role_id`),
-  CONSTRAINT `users_role_id_foreign` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`) ON DELETE SET NULL
-) ENGINE=InnoDB AUTO_INCREMENT=764 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Dumping data for table quan_ly_sinh_vien.users: ~762 rows (approximately)
+-- Tài khoản đăng nhập, email và vai trò
 INSERT INTO `users` (`id`, `name`, `email`, `email_verified_at`, `password`, `remember_token`, `created_at`, `updated_at`, `role_id`) VALUES
 	(1, 'Administrator', 'admin@huit.edu.vn', NULL, '$2y$12$41yxJ.Yd3L0eRF7VcoCCR.rG47aZJ84y/aEM9oYRjgOWAY0f.iBqu', '7tyqITi58iaINIiDREJvHXUb3NXxIqg3D4ebFWALibrk6NHLEguyqKjyVq3i', '2026-12-07 05:11:39', '2026-12-07 05:11:39', 1),
 	(2, 'Nguyen Van An', 'an@gmail.com', NULL, '$2y$12$jhdYINrzDiZ/2LGoA7BvQerqJvhsAnkpErgf1anfsgdoCWAq326zG', NULL, '2026-12-07 05:11:39', '2026-12-07 05:11:39', 2),
