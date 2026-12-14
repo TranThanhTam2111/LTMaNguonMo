@@ -40,7 +40,12 @@ class StudentNotice extends Model
             ->where(fn (Builder $audience) => $audience->whereNull('course_offering_id')
                 ->orWhereHas('courseOffering', fn (Builder $offering) => $offering
                     ->where('status', CourseOffering::OPENED)
-                    ->whereHas('occupied', fn (Builder $enrollment) => $enrollment->where('student_id', $student->id))))
+                    ->where(fn (Builder $recipients) => $recipients
+                        ->whereHas('occupied', fn (Builder $enrollment) => $enrollment->where('student_id', $student->id))
+                        ->orWhere(fn (Builder $legacy) => $legacy->where('course_offerings.class_id', $student->class_id)
+                            ->whereExists($student->enrollments()->getQuery()->active()->selectRaw('1')
+                                ->whereNull('course_offering_id')
+                                ->whereColumn('student_enrollments.subject_id', 'course_offerings.subject_id'))))))
             ->where(fn (Builder $classes) => $classes->whereNull('class_id')->orWhere('class_id', $student->class_id))
             ->where(fn (Builder $students) => $students->whereNull('student_id')->orWhere('student_id', $student->id));
     }

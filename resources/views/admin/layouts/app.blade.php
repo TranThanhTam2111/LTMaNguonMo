@@ -11,6 +11,7 @@
     @php
         $groups = [
             'Lịch và học phần' => [
+                ['Duyệt lịch dạy bù', route('admin.makeup.index'), request()->routeIs('admin.makeup.*')],
                 ['Tạo lịch giảng viên', route('admin.schedules.index'), request()->routeIs('admin.schedules.*', 'admin.records.grades.deadline*')],
                 ['Xét mở lớp học phần', route('admin.enrollments.index'), request()->routeIs('admin.enrollments.*')],
             ],

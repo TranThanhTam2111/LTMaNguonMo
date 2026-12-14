@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\TeachingPeriods;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -79,26 +80,48 @@ class Schedule extends Model
         return $this->hasOne(ScheduleWeeklySlot::class);
     }
 
-    public static function calendar(Builder $query, CarbonImmutable $from, CarbonImmutable $to): \Illuminate\Support\Collection
+    public static function calendar(Builder $query, CarbonImmutable $from, CarbonImmutable $to, bool $showSuspended = false): \Illuminate\Support\Collection
     {
         $dates = [$from->toDateString(), $to->toDateString()];
-        $sessions = fn ($query) => $query->whereBetween('session_date', $dates);
+        $sessions = fn ($query) => $query->where(fn ($days) => $days->whereBetween('session_date', $dates)
+            ->when($showSuspended, fn ($days) => $days->orWhereHas('approvedMakeup',
+                fn ($makeup) => $makeup->whereBetween('original_date', $dates))));
+        $query->with(['sessions' => fn ($query) => $sessions($query)->with('approvedMakeup')]);
 
-        return $query->with(['sessions' => $sessions])
+        return $query
             ->where(fn ($query) => $query->whereHas('sessions', $sessions)
                 ->orWhere(fn ($legacy) => $legacy->whereNull('starts_on')
                     ->whereBetween('day_of_week', [$from->dayOfWeekIso + 1, $to->dayOfWeekIso + 1])))
             ->get()->toBase()
-            ->flatMap(function (self $schedule): array {
+            ->flatMap(function (self $schedule) use ($dates, $showSuspended): array {
                 if ($schedule->starts_on === null) {
                     return [$schedule];
                 }
 
-                return $schedule->sessions->map(function (ScheduleSession $session) use ($schedule): self {
-                    return (clone $schedule)->forceFill($session->only([
-                        'day_of_week', 'start_period', 'end_period', 'start_time', 'end_time', 'room',
-                    ]));
-                })->all();
+                $lessons = [];
+                foreach ($schedule->sessions as $session) {
+                    $makeup = $session->approvedMakeup;
+                    if ($session->session_date >= $dates[0] && $session->session_date <= $dates[1]) {
+                        $lessons[] = (clone $schedule)->forceFill($session->only([
+                            'day_of_week', 'start_period', 'end_period', 'start_time', 'end_time', 'room',
+                        ]) + ['is_makeup' => $makeup !== null]);
+                    }
+
+                    if ($showSuspended && $makeup && $makeup->original_date >= $dates[0] && $makeup->original_date <= $dates[1]) {
+                        $periods = TeachingPeriods::TIMES[$schedule->type] ?? TeachingPeriods::TIMES['theory'];
+                        $lessons[] = (clone $schedule)->forceFill([
+                            'day_of_week' => CarbonImmutable::parse($makeup->original_date)->dayOfWeekIso + 1,
+                            'start_period' => $makeup->original_start_period,
+                            'end_period' => $makeup->original_end_period,
+                            'start_time' => $periods[$makeup->original_start_period]['start'] ?? $schedule->start_time,
+                            'end_time' => $periods[$makeup->original_end_period]['end'] ?? $schedule->end_time,
+                            'room' => $makeup->room,
+                            'suspended_for_date' => $makeup->makeup_date,
+                        ]);
+                    }
+                }
+
+                return $lessons;
             })->sortBy([['day_of_week', 'asc'], ['start_period', 'asc']])->values();
     }
 

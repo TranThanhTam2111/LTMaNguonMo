@@ -123,6 +123,7 @@ class PortalController extends Controller
             $query,
             $mode === 'day' ? $reference : $weekStart,
             $mode === 'day' ? $reference : $weekStart->addDays(6),
+            showSuspended: true,
         );
 
         return view('student.timetable', compact('student', 'schedules', 'scope', 'mode', 'reference', 'weekStart', 'today'));

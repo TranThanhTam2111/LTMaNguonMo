@@ -96,12 +96,20 @@
                                 <div class="weekly-cell">
                                     @foreach ($scheduledDays->get($day)?->get($session) ?? [] as $schedule)
                                         @php($type = match ($schedule->type) { 'theory', 'practice' => $schedule->type, default => 'other' })
-                                        <article class="weekly-lesson weekly-{{ $type }}">
+                                        <article @class(['weekly-lesson', 'weekly-'.$type, 'weekly-suspended' => $schedule->suspended_for_date])>
+                                            @if ($schedule->suspended_for_date)
+                                                <span class="weekly-suspended-ribbon">Tạm ngưng</span>
+                                            @endif
                                             <h3>{{ $schedule->subject?->subject_name ?? 'Chưa có môn học' }}</h3>
                                             <p class="weekly-course-code">{{ $classCode ?? $schedule->schoolClass?->class_code }} · {{ $schedule->subject?->subject_code }}</p>
-                                            <p>{{ $types[$type] }}</p>
+                                            <p>{{ $types[$type] }}{{ $schedule->is_makeup ? ' · Học bù' : '' }}</p>
                                             <p>Tiết {{ $schedule->start_period }}–{{ $schedule->end_period }}<br>{{ substr($schedule->start_time, 0, 5) }}–{{ substr($schedule->end_time, 0, 5) }}</p>
                                             <p>Phòng {{ $schedule->room }}</p>
+                                            @if ($schedule->suspended_for_date)
+                                                <p><a href="{{ route($routeName, ['mode' => 'day', 'scope' => $scope, 'date' => $schedule->suspended_for_date]) }}">
+                                                    Học bù {{ \Carbon\CarbonImmutable::parse($schedule->suspended_for_date)->format('d/m/Y') }}
+                                                </a></p>
+                                            @endif
                                             @if ($offeringStatuses === null)
                                                 <p>GV {{ $schedule->teacher?->user?->name }}</p>
                                             @else

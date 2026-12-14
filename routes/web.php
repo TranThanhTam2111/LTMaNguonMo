@@ -94,6 +94,8 @@ Route::prefix('teacher')->middleware(['auth', 'role:Teacher'])->group(function (
     Route::get('/schedules', [ScheduleRecordsController::class, 'teacherSchedule'])->name('teacher.schedules.index');
     Route::get('/profile', [ProfileController::class, 'show'])->name('teacher.profile');
     Route::get('/notices/create', [\App\Http\Controllers\Teacher\NoticeController::class, 'create'])->name('teacher.notices.create');
+    Route::get('/makeup', [\App\Http\Controllers\Teacher\MakeupController::class, 'index'])->name('teacher.makeup.index');
+    Route::post('/makeup', [\App\Http\Controllers\Teacher\MakeupController::class, 'store'])->name('teacher.makeup.store');
     Route::post('/notices', [\App\Http\Controllers\Teacher\NoticeController::class, 'store'])->name('teacher.notices.store');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('teacher.profile.update');
     Route::get('/schedules/{schedule}/attendance', [ScheduleRecordsController::class, 'attendance'])->name('teacher.attendance.show');

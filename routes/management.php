@@ -9,6 +9,8 @@ use App\Http\Controllers\ScheduleRecordsController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:Admin'])->group(function (): void {
+    Route::get('/makeup', [\App\Http\Controllers\Admin\MakeupController::class, 'index'])->name('makeup.index');
+    Route::patch('/makeup/{proposal}', [\App\Http\Controllers\Admin\MakeupController::class, 'update'])->name('makeup.update');
     Route::get('/classes', [CatalogController::class, 'classes'])->name('classes.index');
     Route::get('/classes/create', [CatalogController::class, 'classForm'])->name('classes.create');
     Route::post('/classes', [CatalogController::class, 'saveClass'])->name('classes.store');

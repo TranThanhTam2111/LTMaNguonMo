@@ -36,13 +36,13 @@ class SchedulePlan
     {
         $slot = Arr::only($data, self::SLOT_FIELDS);
         $sessions = self::generate($slot, $data['type'], $data['starts_on'], $data['total_periods'], $data['excluded_dates']);
-        $data['ends_on'] = $sessions[array_key_last($sessions)]['session_date'];
-
         DB::transaction(function () use ($schedule, $data, $sessions): void {
             DB::table('schedule_days')->orderBy('day_of_week')->lockForUpdate()->get();
             if ($schedule->exists) {
-                Schedule::whereKey($schedule->id)->lockForUpdate()->firstOrFail();
+                $schedule = Schedule::whereKey($schedule->id)->lockForUpdate()->firstOrFail();
+                $sessions = $this->preserveMakeups($schedule, $data, $sessions);
             }
+            $data['ends_on'] = $sessions[array_key_last($sessions)]['session_date'];
             $components = Schedule::where('class_id', $data['class_id'])->where('subject_id', $data['subject_id'])
                 ->where('semester', $data['semester'])->when($schedule->exists, fn ($query) => $query->whereKeyNot($schedule->id))
                 ->get(['type', 'component_credits']);
@@ -96,6 +96,36 @@ class SchedulePlan
                 ), ['schedule_id', 'session_date'], self::SLOT_FIELDS);
             }
         }, 3);
+    }
+
+    private function preserveMakeups(Schedule $schedule, array $data, array $sessions): array
+    {
+        $makeups = $schedule->sessions()->whereHas('approvedMakeup')->with('approvedMakeup')->get();
+        if ($makeups->isEmpty()) {
+            return $sessions;
+        }
+
+        $indexed = array_column($sessions, null, 'session_date');
+        foreach ($makeups as $session) {
+            $proposal = $session->approvedMakeup;
+            $original = $indexed[$proposal->original_date] ?? null;
+            if ($original === null || isset($indexed[$session->session_date])
+                || (int) $original['start_period'] !== (int) $proposal->original_start_period
+                || (int) $original['end_period'] !== (int) $proposal->original_end_period
+                || (int) $data['teacher_id'] !== (int) $schedule->teacher_id
+                || (int) $data['class_id'] !== (int) $schedule->class_id
+                || (int) $data['subject_id'] !== (int) $schedule->subject_id
+                || $data['type'] !== $schedule->type || $data['semester'] !== $schedule->semester) {
+                throw ValidationException::withMessages(['starts_on' => 'Thay đổi này ảnh hưởng đến buổi dạy bù đã duyệt.']);
+            }
+
+            unset($indexed[$proposal->original_date]);
+            $indexed[$session->session_date] = $session->only([...self::SLOT_FIELDS, 'session_date']);
+        }
+
+        ksort($indexed);
+
+        return array_values($indexed);
     }
 
     private function checkConflicts(array $session, array $data, iterable $booked): void

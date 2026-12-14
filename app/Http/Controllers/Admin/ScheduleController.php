@@ -115,7 +115,14 @@ class ScheduleController extends Controller
     public function destroy(Schedule $schedule)
     {
         try {
-            $schedule->delete();
+            DB::transaction(function () use ($schedule): void {
+                DB::table('schedule_days')->orderBy('day_of_week')->lockForUpdate()->get();
+                if ($schedule->sessions()->whereHas('approvedMakeup')->exists()) {
+                    throw ValidationException::withMessages(['schedule' => 'Không thể xóa lịch có buổi dạy bù đã duyệt.']);
+                }
+
+                $schedule->delete();
+            }, 3);
         } catch (\Illuminate\Database\ForeignKeyConstraintViolationException) {
             return back()->withErrors(['schedule' => 'Không thể xóa lịch có buổi đã điểm danh.']);
         }

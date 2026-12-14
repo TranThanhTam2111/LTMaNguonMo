@@ -15,6 +15,7 @@ class EnrollmentQueue
     public function register(Student $student, int $subject, ?int $class = null): StudentEnrollment
     {
         return DB::transaction(function () use ($student, $subject, $class): StudentEnrollment {
+            DB::table('schedule_days')->orderBy('day_of_week')->sharedLock()->get();
             $student = Student::query()->lockForUpdate()->findOrFail($student->id);
             $class ??= $student->class_id;
             SchoolClass::query()->lockForUpdate()->findOrFail($class);

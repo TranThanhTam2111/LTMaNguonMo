@@ -97,6 +97,25 @@
     line-height: 1.4;
     overflow-wrap: anywhere;
 }
+.weekly-suspended {
+    --lesson-bg: #fff2f1;
+    --lesson-border: #c83932;
+    position: relative;
+    overflow: hidden;
+    padding-top: 2.5rem;
+}
+.weekly-suspended-ribbon {
+    position: absolute;
+    top: .75rem;
+    left: -2.35rem;
+    width: 7.75rem;
+    transform: rotate(-35deg);
+    background: #a82822;
+    color: #fff;
+    text-align: center;
+    font-size: .69rem;
+    font-weight: 700;
+}
 .weekly-lesson h3 { margin: 0 0 .25rem; font-size: .84rem; font-weight: 750; line-height: 1.25; }
 .weekly-lesson p { margin: 0 0 .18rem; }
 .weekly-lesson p:last-child { margin-bottom: 0; }

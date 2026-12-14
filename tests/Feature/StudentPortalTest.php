@@ -88,6 +88,122 @@ class StudentPortalTest extends TestCase
         $this->assertSame('A201', $other->fresh()->room);
     }
 
+    public function test_schedule_blocks_conflicts_and_accepts_two_teachers_in_separate_rooms(): void
+    {
+        [, , $subject, $otherSubject] = $this->classroom();
+        $existing = Schedule::where('subject_id', $subject->id)->firstOrFail();
+        $existing->update(['room' => 'A201']);
+        $otherSchedule = Schedule::where('subject_id', $otherSubject->id)->firstOrFail();
+        $otherSchedule->update(['day_of_week' => 3]);
+        $teacher = $existing->teacher;
+        $secondTeacher = Teacher::create([
+            'user_id' => User::factory()->create(['role_id' => $teacher->user->role_id])->id,
+            'department_id' => $teacher->department_id, 'teacher_code' => 'GV02',
+        ]);
+        $payload = [
+            'teacher_id' => $teacher->id, 'class_id' => $otherSchedule->class_id, 'subject_id' => $otherSubject->id,
+            'type' => 'theory', 'semester' => 'HK1', 'starts_on' => '2026-12-14',
+            'day_of_week' => 2, 'start_period' => 1, 'end_period' => 2, 'room' => 'B101',
+        ];
+        $store = route('admin.schedules.store');
+        $this->actingAs($this->administrator())->postJson($store, $payload)
+            ->assertUnprocessable()->assertJsonPath('errors.start_period.0', 'Giảng viên hoặc lớp bị trùng lịch vào 2026-12-14.');
+        $payload['teacher_id'] = $secondTeacher->id;
+        $this->postJson($store, array_replace($payload, ['room' => 'A201']))
+            ->assertUnprocessable()->assertJsonPath('errors.room.0', 'Phòng A201 bị trùng vào 2026-12-14.');
+        $this->postJson($store, array_replace($payload, ['class_id' => $existing->class_id]))
+            ->assertUnprocessable()->assertJsonPath('errors.start_period.0', 'Giảng viên hoặc lớp bị trùng lịch vào 2026-12-14.');
+        $this->assertDatabaseCount('schedules', 2);
+        $this->post($store, $payload)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('schedules', ['teacher_id' => $secondTeacher->id, 'room' => 'B101', 'starts_on' => '2026-12-14']);
+    }
+
+    public function test_makeup_checks_every_students_schedule_again_when_approved(): void
+    {
+        [$student, $other, $subject, $otherSubject] = $this->classroom();
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-15 08:00', 'Asia/Ho_Chi_Minh'));
+        $original = Schedule::where('subject_id', $subject->id)->firstOrFail();
+        $conflict = Schedule::where('subject_id', $otherSubject->id)->firstOrFail();
+        $teacher = $original->teacher;
+        $secondTeacher = Teacher::create([
+            'user_id' => User::factory()->create(['role_id' => $teacher->user->role_id])->id,
+            'department_id' => $teacher->department_id, 'teacher_code' => 'GV-MAKEUP',
+        ]);
+        $slot = [
+            'day_of_week' => 5, 'start_period' => 1, 'end_period' => 2,
+            'start_time' => '06:30', 'end_time' => '08:10', 'room' => 'A101',
+        ];
+        $original->update($slot + ['starts_on' => '2026-12-17', 'ends_on' => '2026-12-17', 'type' => 'theory']);
+        $session = $original->sessions()->forceCreate($slot + ['session_date' => '2026-12-17']);
+        $offering = CourseOffering::create([
+            'class_id' => $original->class_id, 'subject_id' => $subject->id, 'status' => CourseOffering::OPENED,
+        ]);
+        foreach ([$student, $other] as $recipient) {
+            $enrollment = $recipient->enrollments()->make(['subject_id' => $subject->id]);
+            $enrollment->courseOffering()->associate($offering);
+            $enrollment->save();
+        }
+
+        $conflict->update(['teacher_id' => $secondTeacher->id, 'starts_on' => '2026-12-18', 'type' => 'theory']);
+        $otherOffering = CourseOffering::create([
+            'class_id' => $conflict->class_id, 'subject_id' => $otherSubject->id, 'status' => CourseOffering::OPENED,
+        ]);
+        $enrollment = $other->enrollments()->make(['subject_id' => $otherSubject->id]);
+        $enrollment->courseOffering()->associate($otherOffering);
+        $enrollment->save();
+        $busy = $conflict->sessions()->forceCreate(array_replace($slot, [
+            'session_date' => '2026-12-18', 'day_of_week' => 6, 'room' => 'B101',
+        ]));
+        $otherScheduleData = $conflict->getAttributes();
+        unset($otherScheduleData['id']);
+        $roomBlock = Schedule::create(array_replace($otherScheduleData, ['room' => 'A101']));
+        $roomBlock->sessions()->forceCreate($slot + ['session_date' => '2026-12-19']);
+        $teacherBlock = Schedule::create(array_replace($otherScheduleData, ['teacher_id' => $teacher->id, 'room' => 'B101']));
+        $teacherBlock->sessions()->forceCreate(array_replace($slot, ['session_date' => '2026-12-20', 'room' => 'B101']));
+
+        $teacherForm = route('teacher.makeup.index', ['session_id' => $session->id]);
+        $proposalData = ['session_id' => $session->id, 'slot' => '2026-12-18|1', 'reason' => 'Bận công tác'];
+        $this->actingAs($secondTeacher->user)->post(route('teacher.makeup.store'), $proposalData)->assertNotFound();
+        $this->actingAs($teacher->user)->get(route('teacher.makeup.index'))->assertOk()
+            ->assertSee('Môn đang dạy')->assertDontSee('name="session_id"', false);
+        $this->get(route('teacher.makeup.index', ['subject_id' => $subject->id]))->assertOk()
+            ->assertSee('value="'.$session->id.'"', false);
+        $this->get($teacherForm)->assertOk()
+            ->assertDontSee('value="2026-12-18|1"', false)
+            ->assertDontSee('value="2026-12-19|1"', false)
+            ->assertDontSee('value="2026-12-20|1"', false)
+            ->assertSee('value="2026-12-18|3"', false);
+        $this->postJson(route('teacher.makeup.store'), $proposalData)->assertUnprocessable()->assertJsonValidationErrors('slot');
+        $proposalData['slot'] = '2026-12-18|3';
+        $this->from($teacherForm)->post(route('teacher.makeup.store'), $proposalData)
+            ->assertRedirect(route('teacher.makeup.index'))->assertSessionHasNoErrors();
+        $proposal = \App\Models\MakeupRequest::firstOrFail();
+        $this->assertSame('2026-12-17', $session->refresh()->session_date);
+
+        $busy->forceFill(['start_period' => 3, 'end_period' => 4, 'start_time' => '08:10', 'end_time' => '10:20'])->save();
+        $decision = route('admin.makeup.update', $proposal);
+        $this->actingAs($this->administrator())->get(route('admin.makeup.index'))->assertOk()->assertSee('Bận công tác');
+        $this->patchJson($decision, ['decision' => 'approved'])->assertUnprocessable()->assertJsonValidationErrors('decision');
+        $this->assertSame('2026-12-17', $session->refresh()->session_date);
+        $this->assertDatabaseCount('student_notices', 0);
+
+        $busy->delete();
+        $this->patch($decision, ['decision' => 'approved'])->assertSessionHasNoErrors();
+        $this->assertSame('2026-12-18', $session->refresh()->session_date);
+        $this->assertSame(3, (int) $session->start_period);
+        $this->assertSame('approved', $proposal->refresh()->status);
+        $this->assertDatabaseCount('student_notices', 1);
+        $this->patchJson($decision, ['decision' => 'approved'])->assertUnprocessable();
+        $notice = \App\Models\StudentNotice::firstOrFail();
+        $this->actingAs($other->user)->get(route('student.notices.show', $notice))
+            ->assertOk()->assertSee('18/12/2026')->assertSee('A101');
+        $this->get(route('student.timetable', ['mode' => 'day', 'date' => '2026-12-18', 'scope' => 'registered']))
+            ->assertOk()->assertSee('Học bù')->assertSee('A101');
+        $this->get(route('student.timetable', ['mode' => 'day', 'date' => '2026-12-17', 'scope' => 'registered']))
+            ->assertOk()->assertSee('Tạm ngưng')->assertSee('Học bù 18/12/2026')->assertSee('A101');
+        $this->travelBack();
+    }
+
     public function test_schedule_uses_the_credit_component_defined_in_the_subject_catalog(): void
     {
         [$student, , $subject] = $this->classroom();
