@@ -57,6 +57,10 @@ class StudentGrade extends Model
 
     public static function overall(array $scores, int $midtermShare): ?float
     {
+        if (isset($scores['attendance_score']) && (float) $scores['attendance_score'] < 8) {
+            return 0.0;
+        }
+
         if (! isset($scores['attendance_score'], $scores['midterm_score'], $scores['final_score'])) {
             return null;
         }

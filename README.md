@@ -19,7 +19,7 @@ Thư mục `LTMaNguonMo` vừa tải có file `artisan` và `composer.json`.
 3. Chọn **Menu → Tools → Path → Add Laragon to Path** để terminal nhận lệnh `php` và `composer`.
 4. Thoát hẳn VS Code, mở lại và chọn **File → Open Folder** để mở thư mục `LTMaNguonMo`. Sau đó chọn **Terminal → New Terminal**.
 
-Dự án cần PHP 8.3 trở lên, tiện ích PHP `pdo_mysql`, Composer 2 và MySQL 8. Có thể kiểm tra phiên bản PHP và Composer bằng `php -v` và `composer -V`.
+Dự án cần PHP 8.3 trở lên, các tiện ích PHP `pdo_mysql`, `zip` (đọc file Excel), Composer 2 và MySQL 8. Có thể kiểm tra phiên bản PHP và Composer bằng `php -v` và `composer -V`.
 
 ## 3. Cài thư viện
 

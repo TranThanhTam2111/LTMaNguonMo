@@ -311,16 +311,18 @@ class StudentPortalTest extends TestCase
         ]);
         $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-14 12:00', 'Asia/Ho_Chi_Minh'));
         $semester = 'HK1';
+        $schedule->update(['semester' => $semester]);
         $deadline = route('admin.records.grades.deadline', $schedule);
-        $scores = ['attendance_score' => 8, 'midterm_score' => 7, 'final_score' => 9];
+        $scores = ['attendance_score' => 9, 'midterm_score' => 7, 'final_score' => 9];
         $payload = ['semester' => $semester, 'records' => [$student->id => $scores]];
         $admin = $this->administrator();
         $this->actingAs($admin)->patch($deadline, ['semester' => $semester, 'entry_deadline' => '2026-12-14T11:59'])
             ->assertSessionHasNoErrors();
-        $this->actingAs($teacher)->postJson(route('teacher.records.grades.store', $schedule), $payload)
-            ->assertUnprocessable()->assertJsonValidationErrors('semester');
+        $this->actingAs($teacher)->getJson(route('teacher.records.grades.template', $schedule))
+            ->assertUnprocessable()->assertJsonValidationErrors('workbook');
         $this->actingAs($admin)->patch($deadline, ['semester' => $semester, 'entry_deadline' => null])->assertSessionHasNoErrors();
-        $this->actingAs($teacher)->post(route('teacher.records.grades.store', $schedule), $payload)->assertSessionHasNoErrors();
+        $this->actingAs($teacher);
+        $this->importTestGrades($schedule, 50, array_values($scores));
         $grade = StudentGrade::firstOrFail();
         $this->assertDatabaseHas('grade_changes', ['student_grade_id' => $grade->id, 'user_id' => $teacher->id]);
         $this->actingAs($admin)->get(route('admin.records.grades.deadline.show', $schedule))->assertOk()->assertSee('Hạn nhập điểm');
@@ -657,6 +659,88 @@ class StudentPortalTest extends TestCase
         $this->assertSame(2, CourseOffering::withOccupiedCount()->firstOrFail()->occupied_count);
     }
 
+    public function test_teacher_can_preview_and_confirm_grade_workbook_for_the_assigned_class(): void
+    {
+        [$student, $other, $subject] = $this->classroom();
+        $schedule = Schedule::where('subject_id', $subject->id)->firstOrFail();
+        $schedule->update(['semester' => 'HK1 (2026 - 2027)']);
+        $offering = CourseOffering::create([
+            'class_id' => $student->class_id, 'subject_id' => $subject->id, 'status' => CourseOffering::OPENED,
+        ]);
+        $registration = $student->enrollments()->make(['subject_id' => $subject->id]);
+        $registration->courseOffering()->associate($offering);
+        $registration->save();
+
+        $grades = route('teacher.records.grades', $schedule);
+        $upload = route('teacher.records.grades.import', $schedule);
+        $confirm = route('teacher.records.grades.confirm', $schedule);
+        $this->actingAs($other->user)->get(route('teacher.records.grades.template', $schedule))->assertForbidden();
+        $download = $this->actingAs($schedule->teacher->user)
+            ->get(route('teacher.records.grades.template', $schedule))->assertOk();
+        $template = tempnam(sys_get_temp_dir(), 'grades-');
+        $file = tempnam(sys_get_temp_dir(), 'grades-');
+        file_put_contents($template, $download->streamedContent());
+        $book = (new \PhpOffice\PhpSpreadsheet\Reader\Xlsx)->load($template);
+        $sheet = $book->getActiveSheet();
+        $this->assertSame('F', $sheet->getHighestDataColumn());
+        $this->assertSame('D3', $sheet->getFreezePane());
+        $this->assertSame('Họ và tên đệm', $sheet->getCell('B2')->getValue());
+        $this->assertSame('Tên', $sheet->getCell('C2')->getValue());
+        $this->assertSame($student->user->name, trim($sheet->getCell('B3')->getValue().' '.$sheet->getCell('C3')->getValue()));
+        $send = function () use ($book, $file, $grades, $upload) {
+            (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save($file);
+
+            return $this->from($grades)->post($upload, [
+                'workbook' => new \Illuminate\Http\UploadedFile($file, 'bang-diem.xlsx', null, null, true),
+            ]);
+        };
+
+        try {
+            $sheet->setCellValue('C1', 'WRONG');
+            $send()->assertSessionHasErrors(['workbook' => 'Dòng 1: Mẫu không khớp môn, lớp hoặc học kỳ của bảng điểm đang mở.']);
+            $sheet->setCellValue('C1', 'Mã Lớp : '.$schedule->schoolClass->class_code);
+            $sheet->setCellValue('E1', 'Hệ (4,5)');
+            $send()->assertSessionHasErrors(['workbook' => 'Dòng 1 (ô E1): Chỉ chấp nhận Hệ(5,5) hoặc Hệ(4,6).']);
+            $sheet->setCellValue('E1', 'Hệ(4,6)');
+            $sheet->setCellValue('E2', 'Sai tiêu đề');
+            $send()->assertSessionHasErrors(['workbook' => 'Dòng 2: Tiêu đề cột không đúng mẫu bảng điểm.']);
+            $sheet->setCellValue('E2', 'Giữa kỳ');
+            $sheet->setCellValue('D3', '10,5');
+            $sheet->setCellValue('A4', $other->student_code);
+            $sheet->setCellValue('D4', '8');
+            $send()->assertSessionHasErrors([
+                'workbook' => 'Dòng 3 (SVA): Chuyên cần phải từ 0 đến 10 và tối đa 1 chữ số thập phân.',
+            ]);
+            $this->assertContains('Dòng 4: Mã sinh viên không thuộc bảng điểm của lớp.', session('errors')->get('workbook'));
+            $this->assertDatabaseCount('student_grades', 0);
+
+            $sheet->removeRow(4);
+            $sheet->setCellValue('D3', '7,9');
+            $sheet->setCellValue('E3', 10);
+            $sheet->setCellValue('F3', 10);
+            $send()->assertRedirect($grades)->assertSessionHasNoErrors();
+            $this->get($grades)->assertOk()->assertSee('class="grade-failed"', false)->assertSee('0,0');
+            $this->assertSame(9.8, StudentGrade::overall([
+                'attendance_score' => 8, 'midterm_score' => 10, 'final_score' => 10,
+            ], 40));
+            $sheet->setCellValue('D3', '8,5');
+            $sheet->setCellValue('E3', 7);
+            $sheet->setCellValue('F3', 9);
+            $send()->assertRedirect($grades)->assertSessionHasNoErrors();
+            $this->assertDatabaseCount('student_grades', 0);
+            $this->get($grades)->assertOk()->assertSee('Xem trước 1 sinh viên')->assertSee('8,5')->assertSee('8,4')->assertSee('Cuối kỳ (60%)');
+            $token = session('grade_import.token');
+            $this->from($grades)->post($confirm, ['token' => $token])->assertRedirect($grades)->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('student_grades', ['student_id' => $student->id, 'attendance_score' => 8.5, 'final_score' => 9]);
+            $this->assertDatabaseCount('grade_changes', 1);
+            $this->from($grades)->post($confirm, ['token' => $token])->assertSessionHasErrors('workbook');
+        } finally {
+            $book->disconnectWorksheets();
+            unlink($template);
+            unlink($file);
+        }
+    }
+
     public function test_teacher_records_flow_to_student_and_admin_reports(): void
     {
         [$student, $other, $subject] = $this->classroom();
@@ -689,37 +773,24 @@ class StudentPortalTest extends TestCase
         $schedule->update(['semester' => $semester]);
         $this->get(route('teacher.records.grades', ['schedule' => $schedule, 'semester' => 'HK-khac']))
             ->assertOk()->assertSee($semester)->assertDontSee('Mở bảng điểm');
-        $this->postJson(route('teacher.records.grades.store', $schedule), [
-            'semester' => 'HK-khac', 'records' => [$student->id => ['midterm_score' => 8]],
-        ])->assertUnprocessable()->assertJsonValidationErrors('semester');
-        $this->get(route('teacher.records.grades', ['schedule' => $schedule, 'semester' => $semester]))
-            ->assertOk()->assertSee('Lưu điểm');
-        $this->postJson(route('teacher.records.grades.store', $schedule), [
-            'semester' => $semester, 'records' => [$student->id => ['overall_score' => 9]],
-        ])->assertUnprocessable()->assertJsonValidationErrors('records.'.$student->id);
-        $this->postJson(route('teacher.records.grades.store', $schedule), [
-            'semester' => $semester, 'midterm_share' => 55, 'records' => [$student->id => ['midterm_score' => 10]],
-        ])->assertUnprocessable()->assertJsonValidationErrors('midterm_share');
-        $this->post(route('teacher.records.grades.store', $schedule), [
-            'semester' => $semester, 'midterm_share' => 50,
-            'records' => [$student->id => ['attendance_score' => 7, 'midterm_score' => 10, 'final_score' => 9]],
-        ])->assertSessionHasNoErrors();
+        $this->postJson(route('teacher.records.grades', $schedule), [
+            'semester' => $semester, 'records' => [$student->id => ['midterm_score' => 8]],
+        ])->assertMethodNotAllowed();
+        $this->get(route('teacher.records.grades', $schedule))
+            ->assertOk()->assertSee('Tải mẫu Excel')->assertSee('Hướng dẫn nhập điểm')->assertDontSee('Trọng số cuối kỳ');
+        $this->importTestGrades($schedule, 50, [9, 10, 8.6]);
         $grade = StudentGrade::firstOrFail();
         $this->assertEquals(9.2, $grade->overall_score);
-        $this->post(route('teacher.records.grades.store', $schedule), [
-            'semester' => $semester, 'midterm_share' => 40, 'records' => [$student->id => []],
-        ])->assertSessionHasNoErrors();
+        $this->importTestGrades($schedule, 40, [9, 10, 8.6]);
         $this->assertEquals(9.1, $grade->fresh()->overall_score);
-        $this->get(route('teacher.records.grades', ['schedule' => $schedule, 'semester' => $semester]))
-            ->assertOk()->assertSee('30%')->assertSee('60%')->assertSee('readonly', false);
         $this->get(route('teacher.records.grades', $schedule))
-            ->assertOk()->assertSee('60%')->assertSee('readonly', false);
+            ->assertOk()->assertSee('Giữa kỳ (30%)')->assertSee('Cuối kỳ (60%)')
+            ->assertDontSee('name="records[', false);
 
         $unassigned = User::factory()->create(['role_id' => $teacher->role_id]);
         $this->actingAs($unassigned)->get(route('teacher.attendance.show', $schedule))->assertNotFound();
-        $this->post(route('teacher.records.grades.store', $schedule), [
-            'semester' => $semester, 'records' => [$student->id => ['overall_score' => 10]],
-        ])->assertNotFound();
+        $this->post(route('teacher.records.grades.confirm', $schedule), ['token' => str_repeat('x', 32)])
+            ->assertNotFound();
 
         $this->actingAs($student->user)->get(route('student.attendance'))->assertOk()->assertSee('Có mặt');
         $this->get(route('student.grades'))->assertOk()->assertSee('9,10');
@@ -929,6 +1000,31 @@ class StudentPortalTest extends TestCase
     }
 
     /** @return array{Student, Student, Subject, Subject} */
+    private function importTestGrades(Schedule $schedule, int $share, array $scores): void
+    {
+        $download = $this->get(route('teacher.records.grades.template', $schedule))->assertOk();
+        $template = tempnam(sys_get_temp_dir(), 'grades-');
+        $file = tempnam(sys_get_temp_dir(), 'grades-');
+        file_put_contents($template, $download->streamedContent());
+        $book = (new \PhpOffice\PhpSpreadsheet\Reader\Xlsx)->load($template);
+        try {
+            $book->getActiveSheet()->setCellValue('E1', $share === 50 ? 'Hệ(5,5)' : 'Hệ(4,6)');
+            $book->getActiveSheet()->fromArray($scores, null, 'D3');
+            (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save($file);
+            $page = route('teacher.records.grades', $schedule);
+            $this->from($page)->post(route('teacher.records.grades.import', $schedule), [
+                'workbook' => new \Illuminate\Http\UploadedFile($file, 'bang-diem.xlsx', null, null, true),
+            ])->assertRedirect($page)->assertSessionHasNoErrors();
+            $this->from($page)->post(route('teacher.records.grades.confirm', $schedule), [
+                'token' => session('grade_import.token'),
+            ])->assertRedirect($page)->assertSessionHasNoErrors();
+        } finally {
+            $book->disconnectWorksheets();
+            unlink($template);
+            unlink($file);
+        }
+    }
+
     private function classroom(): array
     {
         $department = Department::create(['department_code' => 'CNTT', 'department_name' => 'Công nghệ thông tin']);

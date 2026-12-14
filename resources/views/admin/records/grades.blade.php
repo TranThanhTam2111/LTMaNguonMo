@@ -34,7 +34,7 @@
                         </thead>
                         <tbody>
                             @foreach ($records as $grade)
-                                <tr>
+                                <tr @class(['grade-failed' => $grade->overall_score !== null && $grade->overall_score < 4])>
                                     <td>{{ $grade->subject->subject_name }}</td><td>{{ $grade->semester }}</td>
                                     @foreach (array_keys(\App\Models\StudentGrade::SCORE_LABELS) as $field)
                                         <td>{{ $grade->{$field} === null ? '—' : number_format($grade->{$field}, 1, ',', '.') }}</td>

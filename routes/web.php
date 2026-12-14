@@ -102,7 +102,9 @@ Route::prefix('teacher')->middleware(['auth', 'role:Teacher'])->group(function (
     Route::post('/schedules/{schedule}/attendance', [ScheduleRecordsController::class, 'saveAttendance'])->name('teacher.attendance.store');
     Route::patch('/schedules/{schedule}/attendance/{student}/exam-exclusion', [ScheduleRecordsController::class, 'setExamExclusion'])->name('teacher.attendance.exam-exclusion');
     Route::get('/schedules/{schedule}/grades', [ScheduleRecordsController::class, 'grades'])->name('teacher.records.grades');
-    Route::post('/schedules/{schedule}/grades', [ScheduleRecordsController::class, 'saveGrades'])->name('teacher.records.grades.store');
+    Route::get('/schedules/{schedule}/grades/template', [ScheduleRecordsController::class, 'gradeTemplate'])->name('teacher.records.grades.template');
+    Route::post('/schedules/{schedule}/grades/import', [ScheduleRecordsController::class, 'previewGradeImport'])->name('teacher.records.grades.import');
+    Route::post('/schedules/{schedule}/grades/import/confirm', [ScheduleRecordsController::class, 'confirmGradeImport'])->name('teacher.records.grades.confirm');
     Route::get('/grades/{subject?}', [ScheduleRecordsController::class, 'teacherGradeClasses'])->name('teacher.grades.index');
 
     // Xem lớp học và môn học được phân công

@@ -10,6 +10,9 @@ use App\Models\StudentAttendance;
 use App\Models\StudentGrade;
 use App\Models\Subject;
 use App\Services\AcademicPolicy;
+use App\Services\GradeSpreadsheet;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\View\View;
@@ -153,7 +156,10 @@ class ScheduleRecordsController extends Controller
         $deadline = $semester === null ? null : GradeWeight::entryDeadline($offering, $semester);
         $locked = GradeWeight::isLocked($deadline);
 
-        return view('academic.grades', compact('schedule', 'students', 'grades', 'semester', 'midtermShare', 'deadline', 'locked'));
+        $preview = $this->gradeImportPreview($request, $schedule);
+        $midtermShare = $preview['midterm_share'] ?? $midtermShare;
+
+        return view('academic.grades', compact('schedule', 'students', 'grades', 'semester', 'midtermShare', 'deadline', 'locked', 'preview'));
     }
 
     private function gradeSemester(Schedule $schedule, CourseOffering $offering, Builder $records): ?string
@@ -220,21 +226,87 @@ class ScheduleRecordsController extends Controller
         return view('teacher.grades.index', compact('subject', 'subjects', 'classes'));
     }
 
-    public function saveGrades(Request $request, Schedule $schedule): RedirectResponse
+    public function gradeTemplate(Request $request, Schedule $schedule, GradeSpreadsheet $spreadsheet): StreamedResponse
+    {
+        [$students, $semester] = $this->gradeImportContext($request, $schedule);
+
+
+        return $spreadsheet->template($schedule, $semester, $students);
+    }
+
+    public function previewGradeImport(Request $request, Schedule $schedule, GradeSpreadsheet $spreadsheet): RedirectResponse
+    {
+        [$students, $semester, $grades] = $this->gradeImportContext($request, $schedule);
+        $request->session()->forget('grade_import');
+        $request->validate(['workbook' => ['required', 'file', 'extensions:xlsx', 'max:5120']], [
+            'workbook.required' => 'Hãy chọn một file bảng điểm Excel.',
+            'workbook.extensions' => 'Hãy chọn file Excel .xlsx theo mẫu.',
+            'workbook.max' => 'File Excel không được vượt quá 5 MB.',
+        ]);
+        $import = $spreadsheet->read($request->file('workbook')->getRealPath(), $schedule, $semester, $students);
+        $records = $import['records'];
+        $baseline = [];
+        foreach ($records as $studentId => $scores) {
+            foreach (array_keys(StudentGrade::COMPONENTS) as $field) {
+                $baseline[$studentId][$field] = $grades->get($studentId)?->{$field};
+            }
+        }
+        $request->session()->put('grade_import', [
+            'schedule_id' => $schedule->id,
+            'user_id' => $request->user()->id,
+            'token' => Str::random(32),
+            'semester' => $semester,
+            'records' => $records,
+            'midterm_share' => $import['midterm_share'],
+            'baseline' => $baseline,
+        ]);
+
+        return to_route('teacher.records.grades', $schedule);
+    }
+
+    public function confirmGradeImport(Request $request, Schedule $schedule): RedirectResponse
     {
         $this->authorizeSchedule($request, $schedule);
-        $rules = [
-            'semester' => ['sometimes', 'required', 'string', 'max:50'],
-            'midterm_share' => ['nullable', 'integer', Rule::in(GradeWeight::MIDTERM_PRESETS)],
-            'final_share' => ['prohibited'],
-            'records' => ['required', 'array'],
-            'records.*' => ['array:'.implode(',', array_keys(StudentGrade::COMPONENTS))],
-        ];
-        foreach (array_keys(StudentGrade::COMPONENTS) as $field) {
-            $rules['records.*.'.$field] = ['nullable', 'numeric', 'between:0,10', 'decimal:0,1'];
+        $data = $request->validate(['token' => ['required', 'string', 'size:32']]);
+        $preview = $this->gradeImportPreview($request, $schedule);
+        if ($preview === null || ! hash_equals($preview['token'], $data['token'])) {
+            throw ValidationException::withMessages(['workbook' => 'Bản xem trước đã thay đổi. Hãy tải lại file Excel.']);
         }
-        $data = $request->validate($rules);
-        DB::transaction(function () use ($schedule, $data, $request): void {
+
+        $this->persistGrades($request, $schedule, $preview, $preview['baseline']);
+        $request->session()->forget('grade_import');
+
+        return to_route('teacher.records.grades', $schedule)
+            ->with('success', 'Đã lưu điểm từ Excel cho '.count($preview['records']).' sinh viên.');
+    }
+
+    private function gradeImportContext(Request $request, Schedule $schedule): array
+    {
+        $this->authorizeSchedule($request, $schedule);
+        $students = $this->roster($schedule);
+        $offering = $this->gradeOffering($schedule)->firstOrFail();
+        $records = StudentGrade::where('subject_id', $schedule->subject_id)->whereIn('student_id', $students->modelKeys());
+        $semester = $this->gradeSemester($schedule, $offering, $records);
+        if ($semester === null || GradeWeight::isLocked(GradeWeight::entryDeadline($offering, $semester))) {
+            throw ValidationException::withMessages(['workbook' => 'Bảng điểm chưa có học kỳ hoặc đã hết hạn nhập.']);
+        }
+
+        return [$students, $semester, $records->where('semester', $semester)->get()->keyBy('student_id')];
+    }
+
+    private function gradeImportPreview(Request $request, Schedule $schedule): ?array
+    {
+        $preview = $request->session()->get('grade_import');
+        if (($preview['schedule_id'] ?? null) !== $schedule->id || ($preview['user_id'] ?? null) !== $request->user()->id) {
+            return null;
+        }
+
+        return $preview;
+    }
+
+    private function persistGrades(Request $request, Schedule $schedule, array $data, array $baseline): void
+    {
+        DB::transaction(function () use ($schedule, $data, $request, $baseline): void {
             $offering = $this->gradeOffering($schedule)->lockForUpdate()->firstOrFail();
             abort_unless($offering->status === CourseOffering::OPENED, 409, 'Lớp học phần chưa được duyệt mở.');
             $studentIds = $this->roster($schedule)->modelKeys();
@@ -248,7 +320,15 @@ class ScheduleRecordsController extends Controller
             }
             $this->validateRoster($schedule, $data['records'], $studentIds);
             $existing = $records->where('semester', $semester)->get()->keyBy('student_id');
-            $midtermShare = (int) ($data['midterm_share'] ?? GradeWeight::midtermShare($offering, $semester));
+            foreach ($baseline as $studentId => $scores) {
+                foreach ($scores as $field => $previous) {
+                    if ($existing->get($studentId)?->{$field} !== $previous) {
+                        throw ValidationException::withMessages(['workbook' => 'Điểm trong bảng đã thay đổi sau khi xem trước. Hãy tải lại file để kiểm tra.']);
+                    }
+                }
+            }
+
+            $midtermShare = $data['midterm_share'];
             $offering->gradeWeights()->updateOrCreate(['semester' => $semester], ['midterm_share' => $midtermShare]);
 
             foreach ($existing->keys()->merge(array_keys($data['records']))->unique() as $studentId) {
@@ -268,9 +348,7 @@ class ScheduleRecordsController extends Controller
                     'overall_score' => StudentGrade::overall($scores, $midtermShare),
                 ], $request->user());
             }
-        });
-
-        return to_route('teacher.records.grades', $schedule)->with('success', 'Đã lưu điểm.');
+        }, 3);
     }
 
     /** @return Collection<int, Student> */

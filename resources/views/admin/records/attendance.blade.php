@@ -24,20 +24,19 @@
             <div class="table-responsive">
                 <table class="table align-middle mb-0">
                     <thead>
-                        <tr><th scope="col">Ngày</th><th scope="col">Tiết</th><th scope="col">Sinh viên vắng</th><th scope="col">Môn học</th><th scope="col">Trạng thái</th><th scope="col">Lý do</th></tr>
+                        <tr><th scope="col">Ngày</th><th scope="col">Sinh viên vắng</th><th scope="col">Môn học</th><th scope="col">Trạng thái</th><th scope="col">Lý do</th></tr>
                     </thead>
                     <tbody>
                         @forelse ($records as $record)
                             <tr>
                                 <td>{{ $record->session_date->format('d/m/Y') }}</td>
-                                <td>{{ $record->start_period }}</td>
                                 <td>{{ $record->student->student_code }} · {{ $record->student->user->name }}</td>
                                 <td>{{ $record->subject->subject_name }}</td>
                                 <td>{{ \App\Models\StudentAttendance::STATUS_LABELS[$record->status] }}</td>
                                 <td>{{ filled($record->note) ? $record->note : 'Chưa ghi lý do' }}</td>
                             </tr>
                         @empty
-                            <tr><td colspan="6" class="text-center text-secondary py-3">Chưa có bản ghi vắng trong khoảng đã chọn.</td></tr>
+                            <tr><td colspan="5" class="text-center text-secondary py-3">Chưa có bản ghi vắng trong khoảng đã chọn.</td></tr>
                         @endforelse
                     </tbody>
                 </table>

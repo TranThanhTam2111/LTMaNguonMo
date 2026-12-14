@@ -157,3 +157,12 @@ body {
     font-size: 2rem;
     font-weight: 700;
 }
+
+.grade-failed > td {
+    color: #a12520;
+    background-color: #fde8e7;
+    --bs-table-bg-state: #fde8e7;
+    --bs-table-bg-type: #fde8e7;
+    --bs-table-color-state: #a12520;
+    --bs-table-color-type: #a12520;
+}

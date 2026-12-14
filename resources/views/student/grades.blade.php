@@ -23,11 +23,13 @@
                     </thead>
                     <tbody>
                         @foreach ($semester['records'] as $grade)
-                            <tr>
+                            <tr @class(['grade-failed' => $grade->overall_score !== null && $grade->overall_score < 4])>
                                 <td>{{ $grade->subject->subject_name }}</td>
                                 <td>{{ $grade->subject->credits }}</td>
                                 @foreach ([$grade->attendance_score, $grade->midterm_score, $grade->final_score, $grade->overall_score] as $score)
-                                    <td>{{ $score === null ? '—' : number_format($score, 2, ',', '.') }}</td>
+                                    <td>
+                                        {{ $score === null ? '—' : number_format($score, 2, ',', '.') }}
+                                    </td>
                                 @endforeach
                                 <td>
                                     @if ($grade->overall_score === null)
