@@ -7,7 +7,7 @@
 Mở terminal tại thư mục bạn muốn lưu dự án và chạy:
 
 ```powershell
-git clone --branch feature/student-portal https://github.com/TranThanhTam2111/LTMaNguonMo.git
+git clone --branch main https://github.com/TranThanhTam2111/LTMaNguonMo.git
 ```
 
 Thư mục `LTMaNguonMo` vừa tải có file `artisan` và `composer.json`.
