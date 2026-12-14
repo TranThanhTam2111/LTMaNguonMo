@@ -374,7 +374,7 @@ class StudentPortalTest extends TestCase
             'title' => 'Thông báo tương lai', 'body' => 'Nội dung chưa công bố.', 'published_at' => now()->addDay(),
         ]);
         $this->actingAs($student->user)
-            ->get(route('student.attendance'))->assertOk()->assertSee('100,0%')->assertDontSee($otherSubject->subject_name);
+            ->get(route('student.attendance'))->assertOk()->assertSee('Có mặt')->assertDontSee('100,0%')->assertDontSee($otherSubject->subject_name);
         $this->get(route('student.grades'))->assertOk()
             ->assertSeeInOrder(['HK2', '7,50', 'Điểm trung bình học kỳ', 'HK1', '9,50', 'Điểm trung bình học kỳ'])
             ->assertDontSee('Chọn học kỳ')->assertDontSee($otherSubject->subject_name);

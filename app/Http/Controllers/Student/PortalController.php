@@ -136,7 +136,6 @@ class PortalController extends Controller
     {
         $attendance = $this->student($request)->attendances();
         $total = (clone $attendance)->count();
-        $attended = (clone $attendance)->whereIn('status', ['present', 'late'])->count();
         $warnings = AcademicPolicy::absenceWarnings([$this->student($request)->id])->load('subject');
         $exclusions = DB::table('exam_exclusions')->where('student_id', $this->student($request)->id)
             ->join('course_offerings', 'course_offerings.id', '=', 'exam_exclusions.course_offering_id')
@@ -146,7 +145,6 @@ class PortalController extends Controller
         return view('student.attendance', [
             'records' => $attendance->with('subject')->latest('session_date')->orderByDesc('start_period')->paginate(20),
             'total' => $total,
-            'attended' => $attended,
             'warnings' => $warnings,
             'exclusions' => $exclusions,
         ]);

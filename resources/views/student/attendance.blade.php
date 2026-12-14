@@ -10,9 +10,6 @@
     @endforeach
     <section class="panel">
         @if ($total)
-            <p><strong>{{ number_format($attended * 100 / $total, 1, ',', '.') }}%</strong>
-                tham gia · {{ $attended }}/{{ $total }} buổi đã điểm danh
-            </p>
             <div class="table-scroll">
                 <table>
                     <thead><tr><th>Ngày</th><th>Môn học</th><th>Tiết bắt đầu</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead>
