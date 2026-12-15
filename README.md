@@ -38,12 +38,10 @@ php artisan key:generate
 
 ## 4. Nhập dữ liệu MySQL
 
-Chọn file SQL tùy mục đích sử dụng:
+- **Muốn chạy đúng dữ liệu nhóm đã chỉnh:** xin nhóm file `quan_ly_sinh_vien.sql` rồi nhập vào MySQL.
+- **Chỉ muốn chạy thử web:** dùng [file SQL có sẵn trong repo](database/backups/quan_ly_sinh_vien_backup.sql). Đây là bản demo có 601 sinh viên và 12 lớp.
 
-- **Chạy đúng dữ liệu nhóm đã chỉnh:** dùng file `quan_ly_sinh_vien.sql` do nhóm xuất từ HeidiSQL và chia sẻ riêng. Bản này giữ dữ liệu và nội dung nghiệp vụ đã chỉnh trên máy của nhóm.
-- **Chạy thử sau khi clone:** dùng [file SQL có trong repo](database/backups/quan_ly_sinh_vien_backup.sql). Đây là bản demo với 601 sinh viên và 12 lớp hành chính.
-
-Cả hai file đã chứa cấu trúc bảng và dữ liệu. Các bước dưới đây áp dụng cho file SQL bạn chọn.
+Chỉ cần nhập **một trong hai file** vào database trống. Sau khi nhập, chạy web theo mục 5 và bỏ qua `php artisan migrate --seed`.
 
 1. Mở **Database** trong Laragon để vào HeidiSQL rồi kết nối MySQL.
 2. Tạo một database trống trong tab **Query**. Nếu tên dưới đây đã được dùng, hãy đặt tên khác.
@@ -67,8 +65,6 @@ Cả hai file đã chứa cấu trúc bảng và dữ liệu. Các bước dư�
     ```
 
 5. Trong terminal, chạy `php artisan config:clear` rồi tiếp tục bước 5 bên dưới.
-
-Sau khi nhập SQL, bỏ qua `php artisan migrate --seed`. Chạy seeder có thể thêm hoặc cập nhật dữ liệu mẫu và làm thay đổi dữ liệu vừa nhập.
 
 ## 5. Chạy website
 
