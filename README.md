@@ -75,11 +75,11 @@ Mở [trang đăng nhập](http://localhost:8000/login). Giữ terminal mở tro
 
 | Vai trò | Email | Mật khẩu mẫu |
 | --- | --- | --- |
-| Admin | `admin@example.test` | `12345678` |
-| Giảng viên | `gv001@example.test` | `12345678` |
-| Sinh viên | `sv153@example.test` | `12345678` |
+| Admin | `admin@huit.edu.vn` | `12345678` |
+| Giảng viên | `an.gv@huit.edu.vn` | `12345678` |
+| Sinh viên | `sv153@huit.edu.vn` | `12345678` |
 
-Các địa chỉ `@example.test` là tài khoản giả lập. Nhập email và mật khẩu trong bảng để đăng nhập.
+Ba tài khoản mẫu ở trên trùng với các tài khoản dùng thử trên trang đăng nhập. Các tài khoản demo còn lại dùng địa chỉ `@example.test`.
 
 ## Lỗi thường gặp
 

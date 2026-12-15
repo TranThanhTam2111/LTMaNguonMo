@@ -1406,8 +1406,8 @@ CREATE TABLE IF NOT EXISTS `users` (
 ) ENGINE=InnoDB AUTO_INCREMENT=764 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO `users` (`id`, `name`, `email`, `email_verified_at`, `password`, `remember_token`, `created_at`, `updated_at`, `role_id`, `username`, `is_active`, `profile_photo_path`) VALUES
-	(1, 'Quản trị viên Demo', 'admin@example.test', NULL, '$2y$10$Q6uLYJZJfowwD5ejhdyRD./xTO7ZZlWUfN7X33LJ0XWmZHZ.HABGG', NULL, '2026-12-07 05:11:39', '2026-12-07 05:11:39', 1, 'admin', 1, NULL),
-	(2, 'Giảng viên Demo An 001', 'gv001@example.test', NULL, '$2y$10$Q6uLYJZJfowwD5ejhdyRD./xTO7ZZlWUfN7X33LJ0XWmZHZ.HABGG', NULL, '2026-12-07 05:11:39', '2026-12-07 05:11:39', 2, 'gv001', 1, NULL),
+	(1, 'Quản trị viên Demo', 'admin@huit.edu.vn', NULL, '$2y$10$Q6uLYJZJfowwD5ejhdyRD./xTO7ZZlWUfN7X33LJ0XWmZHZ.HABGG', NULL, '2026-12-07 05:11:39', '2026-12-07 05:11:39', 1, 'admin', 1, NULL),
+	(2, 'Giảng viên Demo An 001', 'an.gv@huit.edu.vn', NULL, '$2y$10$Q6uLYJZJfowwD5ejhdyRD./xTO7ZZlWUfN7X33LJ0XWmZHZ.HABGG', NULL, '2026-12-07 05:11:39', '2026-12-07 05:11:39', 2, 'gv001', 1, NULL),
 	(3, 'Giảng viên Demo Binh 002', 'gv002@example.test', NULL, '$2y$10$Q6uLYJZJfowwD5ejhdyRD./xTO7ZZlWUfN7X33LJ0XWmZHZ.HABGG', NULL, '2026-12-07 05:11:39', '2026-12-07 05:11:39', 2, 'gv002', 1, NULL),
 	(4, 'Giảng viên Demo Chi 003', 'gv003@example.test', NULL, '$2y$10$Q6uLYJZJfowwD5ejhdyRD./xTO7ZZlWUfN7X33LJ0XWmZHZ.HABGG', NULL, '2026-12-07 05:11:39', '2026-12-07 05:11:39', 2, 'gv003', 1, NULL),
 	(5, 'Giảng viên Demo Dung 004', 'gv004@example.test', NULL, '$2y$10$Q6uLYJZJfowwD5ejhdyRD./xTO7ZZlWUfN7X33LJ0XWmZHZ.HABGG', NULL, '2026-12-07 05:11:39', '2026-12-07 05:11:39', 2, 'gv004', 1, NULL),
@@ -1568,7 +1568,7 @@ INSERT INTO `users` (`id`, `name`, `email`, `email_verified_at`, `password`, `re
 	(160, 'Sinh viên Demo Giang 149', 'sv151@example.test', NULL, '$2y$10$Q6uLYJZJfowwD5ejhdyRD./xTO7ZZlWUfN7X33LJ0XWmZHZ.HABGG', NULL, '2026-12-07 05:12:12', '2026-12-07 05:12:12', 3, 'sv151', 1, NULL),
 	(161, 'Sinh viên Demo Hanh 150', 'sv152@example.test', NULL, '$2y$10$Q6uLYJZJfowwD5ejhdyRD./xTO7ZZlWUfN7X33LJ0XWmZHZ.HABGG', NULL, '2026-12-07 05:12:12', '2026-12-07 05:12:12', 3, 'sv152', 1, NULL),
 	(162, 'Sinh viên Demo Khanh 151', 'sv001@example.test', NULL, '$2y$10$Q6uLYJZJfowwD5ejhdyRD./xTO7ZZlWUfN7X33LJ0XWmZHZ.HABGG', NULL, '2026-12-07 05:12:12', '2026-12-14 08:43:30', 3, 'sv001', 1, NULL),
-	(163, 'Sinh viên Demo Linh 152', 'sv153@example.test', NULL, '$2y$10$Q6uLYJZJfowwD5ejhdyRD./xTO7ZZlWUfN7X33LJ0XWmZHZ.HABGG', NULL, '2026-12-07 05:12:13', '2026-12-07 05:12:13', 3, 'sv153', 1, NULL),
+	(163, 'Sinh viên Demo Linh 152', 'sv153@huit.edu.vn', NULL, '$2y$10$Q6uLYJZJfowwD5ejhdyRD./xTO7ZZlWUfN7X33LJ0XWmZHZ.HABGG', NULL, '2026-12-07 05:12:13', '2026-12-07 05:12:13', 3, 'sv153', 1, NULL),
 	(164, 'Sinh viên Demo Mai 153', 'sv154@example.test', NULL, '$2y$10$Q6uLYJZJfowwD5ejhdyRD./xTO7ZZlWUfN7X33LJ0XWmZHZ.HABGG', NULL, '2026-12-07 05:12:13', '2026-12-07 05:12:13', 3, 'sv154', 1, NULL),
 	(165, 'Sinh viên Demo Nam 154', 'sv155@example.test', NULL, '$2y$10$Q6uLYJZJfowwD5ejhdyRD./xTO7ZZlWUfN7X33LJ0XWmZHZ.HABGG', NULL, '2026-12-07 05:12:13', '2026-12-07 05:12:13', 3, 'sv155', 1, NULL),
 	(166, 'Sinh viên Demo Phuong 155', 'sv156@example.test', NULL, '$2y$10$Q6uLYJZJfowwD5ejhdyRD./xTO7ZZlWUfN7X33LJ0XWmZHZ.HABGG', NULL, '2026-12-07 05:12:13', '2026-12-07 05:12:13', 3, 'sv156', 1, NULL),
