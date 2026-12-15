@@ -82,7 +82,6 @@ Các tài khoản dưới đây áp dụng cho file SQL demo trong repo. Nếu n
 | Giảng viên | `an.gv@huit.edu.vn` | `12345678` |
 | Sinh viên | `sv153@huit.edu.vn` | `12345678` |
 
-Ba tài khoản mẫu ở trên trùng với các tài khoản dùng thử trên trang đăng nhập. Các tài khoản demo còn lại dùng địa chỉ `@example.test`.
 
 ## Lỗi thường gặp
 
