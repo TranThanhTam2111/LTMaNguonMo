@@ -36,12 +36,17 @@ Copy-Item .env.example .env
 php artisan key:generate
 ```
 
-## 4. Nhập cơ sở dữ liệu demo vào MySQL
+## 4. Nhập dữ liệu MySQL
 
-File [quan_ly_sinh_vien_backup.sql](database/backups/quan_ly_sinh_vien_backup.sql) chứa cấu trúc bảng và dữ liệu giả lập cho **601 sinh viên, 12 lớp hành chính**. File cũng có lịch học, lượt đăng ký, điểm và điểm danh để chạy thử.
+Chọn file SQL tùy mục đích sử dụng:
 
-1. Mở **Database** trong Laragon để vào HeidiSQL, rồi kết nối MySQL.
-2. Trong tab **Query**, chạy lệnh dưới đây để tạo database mới. Nếu tên `quan_ly_sinh_vien_demo` đã được dùng, chọn tên khác để database nhập dữ liệu luôn trống.
+- **Chạy đúng dữ liệu nhóm đã chỉnh:** dùng file `quan_ly_sinh_vien.sql` do nhóm xuất từ HeidiSQL và chia sẻ riêng. Bản này giữ dữ liệu và nội dung nghiệp vụ đã chỉnh trên máy của nhóm.
+- **Chạy thử sau khi clone:** dùng [file SQL có trong repo](database/backups/quan_ly_sinh_vien_backup.sql). Đây là bản demo với 601 sinh viên và 12 lớp hành chính.
+
+Cả hai file đã chứa cấu trúc bảng và dữ liệu. Các bước dưới đây áp dụng cho file SQL bạn chọn.
+
+1. Mở **Database** trong Laragon để vào HeidiSQL rồi kết nối MySQL.
+2. Tạo một database trống trong tab **Query**. Nếu tên dưới đây đã được dùng, hãy đặt tên khác.
 
     ```sql
     CREATE DATABASE quan_ly_sinh_vien_demo
@@ -49,8 +54,8 @@ File [quan_ly_sinh_vien_backup.sql](database/backups/quan_ly_sinh_vien_backup.sq
         COLLATE utf8mb4_unicode_ci;
     ```
 
-3. Chọn database vừa tạo ở cột bên trái. Chọn **File → Load SQL file…**, mở `database/backups/quan_ly_sinh_vien_backup.sql` rồi bấm **F9** để chạy toàn bộ file.
-4. Mở `.env` và điền tên database, cổng và thông tin đăng nhập MySQL theo máy của bạn.
+3. Chọn đúng database vừa tạo ở cột bên trái. Vào **File → Load SQL file…**, chọn file SQL của bạn rồi nhấn **F9** để thực thi.
+4. Mở `.env` trong VS Code và điền thông tin MySQL. Đặt `DB_DATABASE` đúng bằng tên database vừa nhập.
 
     ```dotenv
     DB_CONNECTION=mysql
@@ -61,9 +66,9 @@ File [quan_ly_sinh_vien_backup.sql](database/backups/quan_ly_sinh_vien_backup.sq
     DB_PASSWORD=
     ```
 
-5. Quay lại terminal của VS Code và chạy `php artisan config:clear`.
+5. Trong terminal, chạy `php artisan config:clear` rồi tiếp tục bước 5 bên dưới.
 
-File SQL đã bao gồm lịch sử migration và dữ liệu demo. Sau khi nhập thành công, chuyển thẳng sang bước 5. Nếu chạy `php artisan migrate --seed`, Laravel sẽ nạp thêm bộ dữ liệu mẫu từ seeder và số lượng sinh viên có thể thay đổi.
+Sau khi nhập SQL, bỏ qua `php artisan migrate --seed`. Chạy seeder có thể thêm hoặc cập nhật dữ liệu mẫu và làm thay đổi dữ liệu vừa nhập.
 
 ## 5. Chạy website
 
@@ -72,6 +77,8 @@ php artisan serve
 ```
 
 Mở [trang đăng nhập](http://localhost:8000/login). Giữ terminal mở trong lúc dùng web. Nhấn **Ctrl+C** khi muốn dừng.
+
+Các tài khoản dưới đây áp dụng cho file SQL demo trong repo. Nếu nhập file SQL riêng, dùng tài khoản của bộ dữ liệu đó.
 
 | Vai trò | Email | Mật khẩu mẫu |
 | --- | --- | --- |
