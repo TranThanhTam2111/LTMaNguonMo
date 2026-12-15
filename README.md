@@ -38,33 +38,40 @@ php artisan key:generate
 
 ## 4. Nhập dữ liệu MySQL
 
-- **Muốn chạy đúng dữ liệu nhóm đã chỉnh:** xin nhóm file `quan_ly_sinh_vien.sql` rồi nhập vào MySQL.
-- **Chỉ muốn chạy thử web:** dùng [file SQL có sẵn trong repo](database/backups/quan_ly_sinh_vien_backup.sql). Đây là bản demo có 601 sinh viên và 12 lớp.
+Bật **Start All** trong Laragon, mở **Database** để vào HeidiSQL rồi chọn một trong hai cách:
 
-Chỉ cần nhập **một trong hai file** vào database trống. Sau khi nhập, chạy web theo mục 5 và bỏ qua `php artisan migrate --seed`.
+### Dùng đúng dữ liệu nhóm đã chỉnh
 
-1. Mở **Database** trong Laragon để vào HeidiSQL rồi kết nối MySQL.
-2. Tạo một database trống trong tab **Query**. Nếu tên dưới đây đã được dùng, hãy đặt tên khác.
+1. Nhận riêng từ nhóm file `quan_ly_sinh_vien_tu_tao_csdl.sql`.
+2. Kết nối MySQL trong HeidiSQL. Chọn **File → Load SQL file…**, mở file vừa nhận rồi nhấn **F9**. File tự tạo database `quan_ly_sinh_vien_nhom` và nạp dữ liệu gốc gồm **601 sinh viên, 12 lớp**.
+3. Đặt `DB_DATABASE=quan_ly_sinh_vien_nhom` trong `.env`.
 
-    ```sql
-    CREATE DATABASE quan_ly_sinh_vien_demo
-        CHARACTER SET utf8mb4
-        COLLATE utf8mb4_unicode_ci;
-    ```
+Nếu `quan_ly_sinh_vien_nhom` đã có đúng dữ liệu nhóm trên máy, dùng lại database đó và bỏ qua bước nhập.
 
-3. Chọn đúng database vừa tạo ở cột bên trái. Vào **File → Load SQL file…**, chọn file SQL của bạn rồi nhấn **F9** để thực thi.
-4. Mở `.env` trong VS Code và điền thông tin MySQL. Đặt `DB_DATABASE` đúng bằng tên database vừa nhập.
+### Dùng file SQL có sẵn khi clone
 
-    ```dotenv
-    DB_CONNECTION=mysql
-    DB_HOST=127.0.0.1
-    DB_PORT=3306
-    DB_DATABASE=quan_ly_sinh_vien_demo
-    DB_USERNAME=root
-    DB_PASSWORD=
-    ```
+Nếu chưa nhận file tự tạo database, dùng `quan_ly_sinh_vien.sql` ở **thư mục gốc của repo**. File này có 601 sinh viên và 12 lớp, nhưng cần chọn database trống trước khi chạy.
 
-5. Trong terminal, chạy `php artisan config:clear` rồi tiếp tục bước 5 bên dưới.
+1. Trong HeidiSQL, tạo một database trống, ví dụ `quan_ly_sinh_vien_demo`, rồi chọn database đó ở cột bên trái.
+2. Chọn **File → Load SQL file…**, mở `quan_ly_sinh_vien.sql` ở thư mục gốc và nhấn **F9** để thực thi.
+3. Đặt `DB_DATABASE=quan_ly_sinh_vien_demo` trong `.env`. Nếu đặt tên khác ở bước 1, dùng đúng tên đó.
+
+File `database/backups/quan_ly_sinh_vien_backup.sql` là bản lưu cũ với **751 sinh viên, 15 lớp**. Cài đặt phiên bản hiện tại theo một trong hai cách ở trên.
+
+### Cấu hình kết nối
+
+Ví dụ cấu hình `.env` khi dùng file gốc của nhóm:
+
+```dotenv
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=quan_ly_sinh_vien_nhom
+DB_USERNAME=root
+DB_PASSWORD=
+```
+
+Điền tài khoản, mật khẩu và cổng MySQL theo máy của bạn. Sau khi lưu `.env`, chạy `php artisan config:clear` rồi tiếp tục mục 5. **Không cần chạy `php artisan migrate --seed`** sau khi đã nhập SQL.
 
 ## 5. Chạy website
 
@@ -74,14 +81,13 @@ php artisan serve
 
 Mở [trang đăng nhập](http://localhost:8000/login). Giữ terminal mở trong lúc dùng web. Nhấn **Ctrl+C** khi muốn dừng.
 
-Các tài khoản dưới đây áp dụng cho file SQL demo trong repo. Nếu nhập file SQL riêng, dùng tài khoản của bộ dữ liệu đó.
+Các tài khoản dưới đây áp dụng cho file SQL ở thư mục gốc của repo. Nếu nhập bộ dữ liệu khác, dùng tài khoản của bộ dữ liệu đó.
 
 | Vai trò | Email | Mật khẩu mẫu |
 | --- | --- | --- |
 | Admin | `admin@huit.edu.vn` | `12345678` |
 | Giảng viên | `an.gv@huit.edu.vn` | `12345678` |
 | Sinh viên | `sv153@huit.edu.vn` | `12345678` |
-
 
 ## Lỗi thường gặp
 
