@@ -36,37 +36,34 @@ Copy-Item .env.example .env
 php artisan key:generate
 ```
 
-## 4. Tạo cơ sở dữ liệu và nạp dữ liệu mẫu
+## 4. Nhập cơ sở dữ liệu demo vào MySQL
 
-Mở **Database** trong Laragon để vào HeidiSQL. Kết nối MySQL rồi chạy câu lệnh sau trong tab **Query**:
+File [quan_ly_sinh_vien_backup.sql](database/backups/quan_ly_sinh_vien_backup.sql) chứa cấu trúc bảng và dữ liệu giả lập cho **601 sinh viên, 12 lớp hành chính**. File cũng có lịch học, lượt đăng ký, điểm và điểm danh để chạy thử.
 
-```sql
-CREATE DATABASE IF NOT EXISTS quan_ly_sinh_vien
-    CHARACTER SET utf8mb4
-    COLLATE utf8mb4_unicode_ci;
-```
+1. Mở **Database** trong Laragon để vào HeidiSQL, rồi kết nối MySQL.
+2. Trong tab **Query**, chạy lệnh dưới đây để tạo database mới. Nếu tên `quan_ly_sinh_vien_demo` đã được dùng, chọn tên khác để database nhập dữ liệu luôn trống.
 
-Mở file `.env` và kiểm tra các dòng sau. Điền cổng, tên tài khoản và mật khẩu theo cấu hình MySQL trên máy.
+    ```sql
+    CREATE DATABASE quan_ly_sinh_vien_demo
+        CHARACTER SET utf8mb4
+        COLLATE utf8mb4_unicode_ci;
+    ```
 
-```dotenv
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=quan_ly_sinh_vien
-DB_USERNAME=root
-DB_PASSWORD=
-```
+3. Chọn database vừa tạo ở cột bên trái. Chọn **File → Load SQL file…**, mở `database/backups/quan_ly_sinh_vien_backup.sql` rồi bấm **F9** để chạy toàn bộ file.
+4. Mở `.env` và điền tên database, cổng và thông tin đăng nhập MySQL theo máy của bạn.
 
-Nếu database `quan_ly_sinh_vien` đã có dữ liệu cần giữ, hãy tạo database mới với tên khác và sửa `DB_DATABASE` cho khớp.
+    ```dotenv
+    DB_CONNECTION=mysql
+    DB_HOST=127.0.0.1
+    DB_PORT=3306
+    DB_DATABASE=quan_ly_sinh_vien_demo
+    DB_USERNAME=root
+    DB_PASSWORD=
+    ```
 
-Quay lại terminal VS Code rồi chạy:
+5. Quay lại terminal của VS Code và chạy `php artisan config:clear`.
 
-```powershell
-php artisan config:clear
-php artisan migrate --seed
-```
-
-Lệnh `php artisan migrate --seed` tạo bảng và nạp dữ liệu mẫu, bao gồm tài khoản đăng nhập. Bước nạp sinh viên có thể mất vài phút. Đợi terminal báo hoàn tất trước khi chạy web.
+File SQL đã bao gồm lịch sử migration và dữ liệu demo. Sau khi nhập thành công, chuyển thẳng sang bước 5. Nếu chạy `php artisan migrate --seed`, Laravel sẽ nạp thêm bộ dữ liệu mẫu từ seeder và số lượng sinh viên có thể thay đổi.
 
 ## 5. Chạy website
 
@@ -78,9 +75,11 @@ Mở [trang đăng nhập](http://localhost:8000/login). Giữ terminal mở tro
 
 | Vai trò | Email | Mật khẩu mẫu |
 | --- | --- | --- |
-| Admin | `admin@huit.edu.vn` | `12345678` |
-| Giảng viên | `an.gv@huit.edu.vn` | `12345678` |
-| Sinh viên | `sv153@huit.edu.vn` | `12345678` |
+| Admin | `admin@example.test` | `12345678` |
+| Giảng viên | `gv001@example.test` | `12345678` |
+| Sinh viên | `sv153@example.test` | `12345678` |
+
+Các địa chỉ `@example.test` là tài khoản giả lập. Nhập email và mật khẩu trong bảng để đăng nhập.
 
 ## Lỗi thường gặp
 
