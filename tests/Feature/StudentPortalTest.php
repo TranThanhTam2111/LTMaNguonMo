@@ -289,6 +289,13 @@ class StudentPortalTest extends TestCase
             $enrollment->save();
         }
 
+        $conflict->update(['teacher_id' => $secondTeacher->id]);
+        $second = $conflict->secondSlot()->forceCreate(array_replace($slot, ['day_of_week' => 6]));
+        $planner = app(\App\Services\MakeupScheduling::class);
+        $this->assertArrayNotHasKey('2026-12-18|1', $planner->suggestions($session));
+        $second->delete();
+        $this->assertArrayHasKey('2026-12-18|1', $planner->suggestions($session));
+
         $conflict->update(['teacher_id' => $secondTeacher->id, 'starts_on' => '2026-12-18', 'type' => 'theory']);
         $otherOffering = CourseOffering::create([
             'class_id' => $conflict->class_id, 'subject_id' => $otherSubject->id, 'status' => CourseOffering::OPENED,
@@ -450,9 +457,14 @@ class StudentPortalTest extends TestCase
         DB::table('subject_prerequisites')->insert(['subject_id' => $otherSubject->id, 'prerequisite_id' => $subject->id]);
         $target = route('student.enrollments.store', $otherSubject);
         $this->actingAs($student->user)->post(route('student.enrollments.store', $subject))->assertSessionHasNoErrors();
-        $this->postJson($target)->assertUnprocessable()
-            ->assertJsonPath('errors.enrollment.0', 'Môn này trùng lịch với môn bạn đã đăng ký trong học kỳ.');
+        $message = 'Trùng lịch với môn '.$subject->subject_name.' · Thứ 2, tiết 1–2';
+        $this->get(route('student.courses'))->assertOk()->assertSee($message)
+            ->assertSee('disabled aria-describedby="conflict-'.$otherSchedule->id.'"', false);
+        $this->postJson($target)->assertUnprocessable()->assertJsonPath('errors.enrollment.0', $message);
+        $otherSchedule->update(['start_period' => 2, 'end_period' => 4]);
+        $this->get(route('student.courses'))->assertOk()->assertSee('Thứ 2, tiết 2');
         $otherSchedule->update(['day_of_week' => 3]);
+        $this->get(route('student.courses'))->assertOk()->assertDontSee('disabled aria-describedby="conflict-'.$otherSchedule->id.'"', false);
         $subject->update(['credits' => 15]);
         $otherSubject->update(['credits' => 15]);
         $this->post($target)->assertSessionHasNoErrors();
@@ -460,6 +472,32 @@ class StudentPortalTest extends TestCase
             'student_id' => $student->id, 'subject_id' => $subject->id, 'semester' => 'HK trước', 'overall_score' => 5,
         ]);
         $this->get(route('student.grades'))->assertOk()->assertSee('GPA tích lũy')->assertSee('1,50');
+    }
+
+    public function test_registration_follows_actual_dates_and_releases_cancelled_slots(): void
+    {
+        [$student, $other, $subject, $target] = $this->classroom();
+        $slot = ['day_of_week' => 2, 'start_period' => 1, 'end_period' => 3,
+            'start_time' => '06:30', 'end_time' => '09:00', 'room' => 'B102'];
+        foreach ([$subject, $target] as $item) {
+            $schedule = Schedule::where('subject_id', $item->id)->sole();
+            $schedule->update(['starts_on' => '2026-12-21', 'semester' => 'HK1']);
+            $schedule->sessions()->forceCreate($slot + ['session_date' => $item === $subject ? '2026-12-21' : '2026-12-28']);
+        }
+        $courses = route('student.courses');
+        $this->actingAs($student->user)->post(route('student.enrollments.store', $subject))->assertSessionHasNoErrors();
+        $this->get($courses)->assertOk()->assertDontSee('Trùng lịch với môn');
+        $admin = $this->administrator();
+        $decision = route('admin.enrollments.decision', ['schoolClass' => $student->class_id, 'subject' => $subject]);
+        $this->actingAs($admin)->patch($decision, ['status' => 'opened'])->assertSessionHasNoErrors();
+        $schedule->sessions()->update(['session_date' => '2026-12-21']);
+        $message = 'Trùng lịch với môn '.$subject->subject_name.' · Thứ 2, tiết 1–3';
+        $this->actingAs($student->user)->get($courses)->assertOk()->assertSee($message);
+        $this->postJson(route('student.enrollments.store', $target), ['class_id' => $other->class_id])
+            ->assertUnprocessable()->assertJsonPath('errors.enrollment.0', $message);
+        $this->actingAs($admin)->patch($decision, ['status' => 'cancelled'])->assertSessionHasNoErrors();
+        $this->actingAs($student->user)->get($courses)->assertOk()->assertDontSee('Trùng lịch với môn');
+        $this->post(route('student.enrollments.store', $target), ['class_id' => $other->class_id])->assertSessionHasNoErrors();
     }
 
     public function test_grade_deadline_history_and_confirmed_exam_exclusion(): void
@@ -564,6 +602,65 @@ class StudentPortalTest extends TestCase
         $this->assertDatabaseHas('student_enrollments', [
             'student_id' => $student->id, 'subject_id' => $subject->id, 'status' => StudentEnrollment::APPROVED,
         ]);
+    }
+
+    public function test_calendar_includes_only_the_requested_weekly_slot(): void
+    {
+        [$student, , $subject] = $this->classroom();
+        $schedule = Schedule::where('subject_id', $subject->id)->sole();
+        $schedule->secondSlot()->forceCreate([
+            'day_of_week' => 8, 'start_period' => 4, 'end_period' => 6,
+            'start_time' => '09:30:00', 'end_time' => '12:00:00', 'room' => 'A101',
+        ]);
+        $sunday = \Carbon\CarbonImmutable::parse('2026-12-20');
+        $this->assertSame(['A101'], Schedule::calendar(Schedule::query(), $sunday, $sunday)->pluck('room')->all());
+        $week = Schedule::calendar(Schedule::whereKey($schedule->id), $sunday->startOfWeek(), $sunday);
+        $this->assertSame(['ROOM-A', 'A101'], $week->pluck('room')->all());
+    }
+
+    public function test_registration_blocks_clock_overlap_across_different_period_numbers(): void
+    {
+        [$student, $other, $subject, $target] = $this->classroom();
+        $candidate = Schedule::where('subject_id', $target->id)->sole();
+        $candidate->update(['start_period' => 3, 'end_period' => 5, 'start_time' => '08:10:00', 'end_time' => '11:10:00']);
+        $this->actingAs($student->user)->post(route('student.enrollments.store', $subject))->assertSessionHasNoErrors();
+        $url = route('student.enrollments.store', $target);
+        $this->get(route('student.courses'))->assertOk()->assertSee('08:10–08:40');
+        $this->postJson($url, ['class_id' => $other->class_id])->assertUnprocessable()->assertJsonValidationErrors('enrollment');
+        $candidate->update(['start_time' => '08:40:00']);
+        $this->postJson($url, ['class_id' => $other->class_id])->assertRedirect()->assertSessionHasNoErrors();
+    }
+
+    public function test_weekly_second_room_is_reserved_for_both_schedule_forms(): void
+    {
+        [, , $subject, $target] = $this->classroom();
+        $schedule = Schedule::where('subject_id', $subject->id)->sole();
+        $schedule->secondSlot()->forceCreate([
+            'day_of_week' => 3, 'start_period' => 1, 'end_period' => 3,
+            'start_time' => '06:30:00', 'end_time' => '09:00:00', 'room' => 'A101',
+        ]);
+        $other = Schedule::where('subject_id', $target->id)->sole();
+        $payload = array_replace($other->getAttributes(), [
+            'day_of_week' => 3, 'end_period' => 3, 'room' => 'A101', 'start_time' => '06:30', 'end_time' => '09:00',
+        ]);
+        $url = route('admin.schedules.update', $other);
+        $this->actingAs($this->administrator())->putJson($url, $payload)->assertUnprocessable()->assertJsonValidationErrors('room');
+        $this->putJson($url, array_replace($payload, ['type' => 'theory', 'semester' => 'HK1', 'starts_on' => '2026-12-14']))
+            ->assertUnprocessable()->assertJsonValidationErrors('room');
+    }
+
+    public function test_registration_lists_weekly_times_once_per_class(): void
+    {
+        [$student, , $subject] = $this->classroom();
+        $schedule = Schedule::where('subject_id', $subject->id)->sole();
+        $schedule->secondSlot()->forceCreate([
+            'day_of_week' => 8, 'start_period' => 4, 'end_period' => 6,
+            'start_time' => '09:30:00', 'end_time' => '12:00:00', 'room' => 'A101',
+        ]);
+        $this->actingAs($student->user)->get(route('student.courses'))->assertOk()
+            ->assertSeeInOrder(['Lịch học', $subject->subject_name, 'Thứ 2 · Tiết 1–2', '07:00–08:40',
+                'Chủ nhật · Tiết 4–6', '09:30–12:00'])
+            ->assertViewHas('classes', fn ($classes) => $classes->count() === 2);
     }
 
     public function test_students_can_register_for_another_class_in_their_major(): void
@@ -758,6 +855,54 @@ class StudentPortalTest extends TestCase
         $this->get(route('student.notices.show', $classNotice))->assertOk()->assertSee('Nội dung thuộc lớp.');
         $this->get(route('student.notices.show', $privateNotice))->assertNotFound();
         $this->get(route('student.notices.show', $futureNotice))->assertNotFound();
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('protectedClassRecords')]
+    public function test_admin_cannot_cancel_a_class_with_learning_records(bool $attendance, bool $grades, string $reason, bool $legacy = false, bool $second = false): void
+    {
+        [$student, , $subject] = $this->classroom();
+        $schedule = Schedule::where('subject_id', $subject->id)->sole();
+        $schedule->update(['semester' => 'HK1']);
+        $this->actingAs($student->user)->post(route('student.enrollments.store', $subject))->assertSessionHasNoErrors();
+        $offering = $student->enrollments()->sole()->courseOffering;
+        $url = route('admin.enrollments.decision', ['schoolClass' => $student->class_id, 'subject' => $subject]);
+        $this->actingAs($this->administrator())->patch($url, ['status' => 'opened'])->assertSessionHasNoErrors();
+        $page = route('admin.enrollments.index', ['keyword' => $subject->subject_code]);
+        $key = ['student_id' => $student->id, 'subject_id' => $subject->id];
+        DB::table('student_grades')->insert($key + ['semester' => 'HK2', 'final_score' => 8]);
+        $this->get($page)->assertOk()->assertDontSee('Không thể hủy lớp')->assertDontSee('value="cancelled" disabled', false);
+        if ($second) {
+            $schedule->secondSlot()->forceCreate([
+                'day_of_week' => 3, 'start_period' => 1, 'end_period' => 3,
+                'start_time' => '06:30:00', 'end_time' => '09:00:00', 'room' => 'A101',
+            ]);
+        }
+        if ($attendance) {
+            DB::table('student_attendances')->insert($key + [
+                'course_offering_id' => $legacy ? null : $offering->id, 'session_date' => $second ? '2026-12-15' : '2026-12-14', 'start_period' => 1, 'status' => 'present',
+            ]);
+        }
+        if ($grades) {
+            DB::table('student_grades')->insert($key + ['semester' => 'HK1', 'midterm_score' => 0]);
+        }
+        $message = 'Không thể hủy lớp vì đã có dữ liệu '.$reason.'.';
+        $this->get($page)->assertOk()->assertSee('value="cancelled" disabled', false)->assertSee($message);
+        $this->patchJson($url, ['status' => 'cancelled', 'schedule_id' => $schedule->id])
+            ->assertUnprocessable()->assertJsonValidationErrors(['status' => $message]);
+        $this->assertSame(CourseOffering::OPENED, $offering->refresh()->status);
+        $this->assertNull($schedule->refresh()->cancelled_at);
+        $this->actingAs($student->user)->get(route('student.notices'))->assertOk()->assertSee('[ĐÃ MỞ LỚP]');
+    }
+
+    public static function protectedClassRecords(): array
+    {
+        return [
+            [true, false, 'điểm danh'],
+            [true, false, 'điểm danh', true],
+            [true, false, 'điểm danh', true, true],
+            [false, true, 'điểm số'],
+            [true, true, 'điểm danh và điểm số'],
+        ];
     }
 
     public function test_admin_decides_the_whole_class_only_after_it_reaches_the_minimum(): void

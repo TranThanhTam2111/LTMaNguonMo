@@ -150,8 +150,6 @@ class MakeupScheduling
         $busy = Schedule::reservingResources()->where(fn (Builder $query) => $query
             ->where('teacher_id', $schedule->teacher_id)
             ->orWhere('class_id', $schedule->class_id)
-            ->orWhereRaw('UPPER(TRIM(room)) = ?', [strtoupper(trim($room))])
-            ->orWhereHas('sessions', fn (Builder $sessions) => $sessions->whereRaw('UPPER(TRIM(room)) = ?', [strtoupper(trim($room))]))
             ->orWhereExists(StudentEnrollment::query()->active()->selectRaw('1')->whereIn('student_id', $roster)
                 ->whereColumn('student_enrollments.subject_id', 'schedules.subject_id')
                 ->where(fn (Builder $targets) => $targets
@@ -160,9 +158,13 @@ class MakeupScheduling
                         ->whereColumn('course_offerings.class_id', 'schedules.class_id'))
                     ->orWhere(fn (Builder $legacy) => $legacy->whereNull('course_offering_id')
                         ->whereHas('student', fn (Builder $student) => $student->whereColumn('students.class_id', 'schedules.class_id'))))));
-        $dated = ScheduleSession::whereIn('schedule_id', (clone $busy)->select('id'))
+        $dated = ScheduleSession::where(fn ($query) => $query->whereIn('schedule_id', (clone $busy)->select('id'))
+            ->orWhere(fn ($rooms) => $rooms->whereIn('schedule_id', Schedule::reservingResources()->select('id'))
+                ->whereRaw('UPPER(TRIM(room)) = ?', [strtoupper(trim($room))])))
             ->whereBetween('session_date', [$start->toDateString(), $last->toDateString()])->get()->groupBy('session_date');
-        $legacy = $busy->whereNull('starts_on')->get()->groupBy('day_of_week');
+        $legacy = Schedule::reservingResources()->whereNull('starts_on')->with('secondSlot')->get()->toBase()
+            ->flatMap->weeklyLessons()->groupBy('day_of_week');
+        $busyIds = $busy->whereNull('starts_on')->pluck('id')->flip();
         $existingDates = $schedule->sessions()->pluck('session_date')->flip();
         $periods = TeachingPeriods::TIMES[$schedule->type ?? 'theory'] ?? TeachingPeriods::TIMES['theory'];
         $length = $session->end_period - $session->start_period + 1;
@@ -174,7 +176,9 @@ class MakeupScheduling
                 continue;
             }
             $weekday = $date->dayOfWeekIso + 1;
-            $booked = $dated->get($day, collect())->concat($legacy->get($weekday, collect()));
+            $booked = $dated->get($day, collect())->concat($legacy->get($weekday, collect())
+                ->filter(fn (Schedule $lesson) => $busyIds->has($lesson->id)
+                    || strtoupper(trim($lesson->room)) === strtoupper(trim($room))));
             foreach ($periods as $first => $period) {
                 $end = $first + $length - 1;
                 $endPeriod = $periods[$end] ?? null;

@@ -91,8 +91,9 @@ class ScheduleController extends Controller
         $components = (clone $others)->whereNotNull('semester')
             ->get(['class_id', 'subject_id', 'semester', 'type', 'component_credits']);
         $bookings = $others->reservingResources()
-            ->with('sessions:id,schedule_id,session_date,start_period,end_period,room')
-            ->get(['id', 'class_id', 'teacher_id', 'day_of_week', 'start_period', 'end_period', 'room', 'starts_on']);
+            ->with('sessions:id,schedule_id,session_date,start_period,end_period,start_time,end_time,room')
+            ->get(['id', 'class_id', 'teacher_id', 'day_of_week', 'start_period', 'end_period', 'start_time', 'end_time', 'room', 'starts_on'])
+            ->load('secondSlot')->toBase()->flatMap->weeklyLessons()->values();
         $makeups = $schedule?->sessions()->whereHas('approvedMakeup')->with('approvedMakeup')->get()
             ->keyBy('approvedMakeup.original_date')->map->only(['session_date', 'start_period', 'end_period', 'room']) ?? [];
 
@@ -288,29 +289,19 @@ class ScheduleController extends Controller
 
     private function checkConflicts(array $data, ?int $ignoreId = null): void
     {
-        $query = Schedule::reservingResources()->where('day_of_week', $data['day_of_week'])
-            ->where(function ($overlap) use ($data): void {
-                $overlap->where(fn ($periods) => $periods->where('start_period', '<=', $data['end_period'])
-                    ->where('end_period', '>=', $data['start_period']))
-                    ->orWhere(fn ($times) => $times->where('start_time', '<', $data['end_time'].':00')
-                        ->where('end_time', '>', $data['start_time'].':00'));
-            });
+        $booked = Schedule::reservingResources()
+            ->when($ignoreId, fn ($query) => $query->whereKeyNot($ignoreId))
+            ->with(['secondSlot', 'sessions' => fn ($sessions) => $sessions->where('day_of_week', $data['day_of_week'])])
+            ->get()->toBase()->flatMap(fn (Schedule $row) => $row->starts_on === null
+                ? $row->weeklyLessons()
+                : $row->sessions->map(fn ($session) => (clone $row)->forceFill($session->only(SchedulePlan::SLOT_FIELDS))))
+            ->filter(fn (Schedule $slot) => $slot->day_of_week == $data['day_of_week']
+                && (($slot->start_period <= $data['end_period'] && $slot->end_period >= $data['start_period'])
+                    || (substr($slot->start_time, 0, 5) < $data['end_time'] && substr($slot->end_time, 0, 5) > $data['start_time'])));
 
-        if ($ignoreId) {
-            $query->where('id', '!=', $ignoreId);
-        }
-
-        $teacherConflict = (clone $query)
-            ->where('teacher_id', $data['teacher_id'])
-            ->exists();
-
-        $classConflict = (clone $query)
-            ->where('class_id', $data['class_id'])
-            ->exists();
-
-        $roomConflict = (clone $query)
-            ->whereRaw('UPPER(TRIM(room)) = ?', [$data['room']])
-            ->exists();
+        $teacherConflict = $booked->contains('teacher_id', $data['teacher_id']);
+        $classConflict = $booked->contains('class_id', $data['class_id']);
+        $roomConflict = $booked->contains(fn (Schedule $slot) => strtoupper(trim($slot->room)) === $data['room']);
 
         if ($roomConflict) {
             throw ValidationException::withMessages([

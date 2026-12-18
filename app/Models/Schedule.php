@@ -105,22 +105,35 @@ class Schedule extends Model
         return $this->hasOne(ScheduleWeeklySlot::class);
     }
 
+    /** @return list<self> */
+    public function weeklyLessons(): array
+    {
+        if ($this->starts_on !== null || ! $this->secondSlot) {
+            return [$this];
+        }
+
+        return [$this, (clone $this)->forceFill($this->secondSlot->only(\App\Services\SchedulePlan::SLOT_FIELDS))];
+    }
+
     public static function calendar(Builder $query, CarbonImmutable $from, CarbonImmutable $to, bool $showSuspended = false): \Illuminate\Support\Collection
     {
         $dates = [$from->toDateString(), $to->toDateString()];
         $sessions = fn ($query) => $query->where(fn ($days) => $days->whereBetween('session_date', $dates)
             ->when($showSuspended, fn ($days) => $days->orWhereHas('approvedMakeup',
                 fn ($makeup) => $makeup->whereBetween('original_date', $dates))));
-        $query->with(['sessions' => fn ($query) => $sessions($query)->with('approvedMakeup')]);
+        $weekdays = [$from->dayOfWeekIso + 1, $to->dayOfWeekIso + 1];
+        $query->with(['secondSlot', 'sessions' => fn ($query) => $sessions($query)->with('approvedMakeup')]);
 
         return $query
             ->where(fn ($query) => $query->whereHas('sessions', $sessions)
                 ->orWhere(fn ($legacy) => $legacy->whereNull('starts_on')
-                    ->whereBetween('day_of_week', [$from->dayOfWeekIso + 1, $to->dayOfWeekIso + 1])))
+                    ->where(fn ($day) => $day->whereBetween('day_of_week', $weekdays)
+                        ->orWhereHas('secondSlot', fn ($slot) => $slot->whereBetween('day_of_week', $weekdays)))))
             ->get()->toBase()
-            ->flatMap(function (self $schedule) use ($dates, $showSuspended): array {
+            ->flatMap(function (self $schedule) use ($dates, $showSuspended, $weekdays): array {
                 if ($schedule->starts_on === null) {
-                    return [$schedule];
+                    return array_filter($schedule->weeklyLessons(), fn (self $lesson) => $lesson->day_of_week >= $weekdays[0]
+                        && $lesson->day_of_week <= $weekdays[1]);
                 }
 
                 $lessons = [];

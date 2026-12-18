@@ -31,6 +31,7 @@
         @php
             $collecting = $class->status === \App\Models\CourseOffering::COLLECTING;
             $cancelled = $class->status === \App\Models\CourseOffering::CANCELLED;
+            $cancelReason = $cancelReasons[$class->offering_id] ?? null;
             $minimum = \App\Models\CourseOffering::MINIMUM_ENROLLMENT;
             $eligible = $class->schedule_id && $class->registered >= $minimum;
             $params = ['schoolClass' => $class->class_id, 'subject' => $class->subject_id];
@@ -99,9 +100,13 @@
                             <input type="hidden" name="schedule_id" value="{{ $class->schedule_id ?? 0 }}">
                             @csrf
                             @method('PATCH')
-                            <button class="btn btn-outline-danger btn-sm" name="status" value="cancelled">Hủy lớp</button>
+                            <button class="btn btn-outline-danger btn-sm" name="status" value="cancelled" @disabled($cancelReason)
+                                @if ($cancelReason) aria-describedby="cancel-reason-{{ $class->offering_id }}" @endif>Hủy lớp</button>
                         </form>
                     </div>
+                    @if ($cancelReason)
+                        <p class="text-danger small mt-2 mb-0" id="cancel-reason-{{ $class->offering_id }}">{{ $cancelReason }}</p>
+                    @endif
                 @endunless
             </div>
         </section>

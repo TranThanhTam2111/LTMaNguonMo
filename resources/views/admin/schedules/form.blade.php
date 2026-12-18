@@ -341,6 +341,7 @@
             index.get(key).push({
                 teacher: String(booking.teacher_id), group: String(booking.class_id),
                 start: Number(slot.start_period), end: Number(slot.end_period),
+                from: slot.start_time.slice(0, 5), to: slot.end_time.slice(0, 5),
                 room: slot.room.trim().toUpperCase(),
             });
         }
@@ -363,13 +364,15 @@
         return plan;
     }
 
-    function busyResources(plan) {
+    function busyResources(plan, type = typeSelect.value) {
         const teachers = new Set(), classes = new Set(), rooms = new Set();
         for (const lesson of plan) {
             const day = (new Date(lesson.session_date).getUTCDay() + 6) % 7 + 2;
             const slots = [...(datedSlots.get(lesson.session_date) || []), ...(weeklySlots.get(day) || [])];
             for (const slot of slots) {
-                if (slot.start > lesson.end_period || slot.end < lesson.start_period) continue;
+                const periods = timetableData[type];
+                if ((slot.start > lesson.end_period || slot.end < lesson.start_period)
+                    && (slot.from >= periods[lesson.end_period].end || slot.to <= periods[lesson.start_period].start)) continue;
                 teachers.add(slot.teacher);
                 classes.add(slot.group);
                 rooms.add(slot.room);
@@ -378,7 +381,7 @@
         return {teachers, classes, rooms};
     }
 
-    function updatePlan() {
+    function updatePlan(event) {
         for (const option of scheduleForm.querySelectorAll('option[data-original-label]')) {
             option.textContent = option.dataset.originalLabel;
             delete option.dataset.originalLabel;
@@ -411,7 +414,7 @@
             const kind = option.dataset.kind;
             if (!classBookings.has(kind)) {
                 const hours = (components[kind] || credits) * (kind === 'practice' ? 30 : 15);
-                classBookings.set(kind, busyResources(buildPlan(day, start, end, hours, excluded)));
+                classBookings.set(kind, busyResources(buildPlan(day, start, end, hours, excluded), kind));
             }
             if (classBookings.get(kind).classes.has(option.dataset.class)) mark(option, 'Trùng lịch học');
         }
@@ -435,19 +438,51 @@
             if (resources.rooms.has(roomSelect.value)) return 'Phòng bận';
             return '';
         }
-        function checkSlot(option, weekday, first, final) {
-            const candidate = buildPlan(weekday, first, final, total, excluded);
-            mark(option, conflict(busyResources(candidate)));
+        const conflicts = new Map();
+        function slotConflict(weekday, first, final) {
+            if (final < first + 2) return 'Buổi học cần ít nhất 3 tiết';
+            const key = [weekday, first, final].join(':');
+            if (!conflicts.has(key)) {
+                const candidate = buildPlan(weekday, first, final, total, excluded);
+                conflicts.set(key, conflict(busyResources(candidate)));
+            }
+            return conflicts.get(key);
         }
-        for (const option of fields.day_of_week.options) checkSlot(option, Number(option.value), start, end);
+        const starts = Array.from(startSelect.options, option => Number(option.value));
+        function freeEnd(weekday, first) {
+            const max = sessionMaxPeriod[timetableData[typeSelect.value][first].session];
+            const preferred = first + end - start;
+            if (preferred <= max && !slotConflict(weekday, first, preferred)) return preferred;
+            for (let final = first + 2; final <= max; final++) {
+                if (!slotConflict(weekday, first, final)) return final;
+            }
+            return null;
+        }
+        for (const option of fields.day_of_week.options) {
+            if (!starts.some(first => freeEnd(Number(option.value), first) !== null)) {
+                mark(option, 'Không còn khung giờ trống');
+            }
+        }
+        if (conflict(busy) && (event?.target === fields.day_of_week || event?.target === startSelect)) {
+            const candidates = event.target === startSelect ? [start] : [start, ...starts];
+            for (const first of candidates) {
+                const final = freeEnd(day, first);
+                if (final === null) continue;
+                startSelect.value = first;
+                populateEndPeriods(final);
+                return updatePlan();
+            }
+        }
         for (const option of startSelect.options) {
             const first = Number(option.value);
-            checkSlot(option, day, first, first === start ? end : first + 2);
+            if (freeEnd(day, first) === null) mark(option, 'Không còn khung giờ trống');
         }
-        for (const option of endSelect.options) checkSlot(option, day, start, Number(option.value));
+        for (const option of endSelect.options) {
+            mark(option, slotConflict(day, start, Number(option.value)));
+        }
         if (!duplicate && conflict(busy)) {
             conflictNote.hidden = false;
-            conflictNote.textContent = conflict(busy) + ' trong khung giờ đã chọn. Hãy đổi lựa chọn đang bị mờ.';
+            conflictNote.textContent = conflict(busy) + ' trong khung giờ đã chọn. Hãy chọn tiết, thứ hoặc phòng khác.';
             submitButton.disabled = true;
         }
     }

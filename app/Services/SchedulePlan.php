@@ -85,7 +85,7 @@ class SchedulePlan
                 ->get(['session.*', 'schedule.teacher_id', 'schedule.class_id'])->groupBy('session_date');
             $legacy = Schedule::reservingResources()->whereNull('starts_on')
                 ->when($schedule->exists, fn ($query) => $query->whereKeyNot($schedule->id))
-                ->get()->groupBy('day_of_week');
+                ->with('secondSlot')->get()->toBase()->flatMap->weeklyLessons()->groupBy('day_of_week');
             foreach ($sessions as $session) {
                 $this->checkConflicts($session, $data, $booked->get($session['session_date'], collect()));
                 $this->checkConflicts($session, $data, $legacy->get($session['day_of_week'], collect()));
@@ -171,7 +171,9 @@ class SchedulePlan
     private function checkConflicts(array $session, array $data, iterable $booked): void
     {
         foreach ($booked as $slot) {
-            if ($slot->start_period > $session['end_period'] || $slot->end_period < $session['start_period']) {
+            if (($slot->start_period > $session['end_period'] || $slot->end_period < $session['start_period'])
+                && (substr($slot->start_time, 0, 5) >= substr($session['end_time'], 0, 5)
+                    || substr($slot->end_time, 0, 5) <= substr($session['start_time'], 0, 5))) {
                 continue;
             }
             if (mb_strtoupper(trim($slot->room)) === $session['room']) {

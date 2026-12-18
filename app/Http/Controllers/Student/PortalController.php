@@ -56,17 +56,20 @@ class PortalController extends Controller
         return to_route('student.profile')->with('status', 'Đã cập nhật thông tin cá nhân.');
     }
 
-    public function courses(Request $request): View
+    public function courses(Request $request, EnrollmentQueue $queue): View
     {
         $student = $this->student($request);
 
-        $classes = Schedule::availableTo($student)->select('class_id', 'subject_id')->distinct()
-            ->with(['subject', 'schoolClass'])->orderBy('subject_id')->orderBy('class_id')->get();
-        $offerings = CourseOffering::current()->whereIn('class_id', $classes->pluck('class_id')->unique())
+        $schedules = Schedule::availableTo($student)->with(['subject', 'schoolClass', 'secondSlot'])
+            ->orderBy('subject_id')->orderBy('class_id')->get();
+        $classes = $schedules->toBase()->groupBy(fn (Schedule $row) => $row->class_id.':'.$row->subject_id);
+        $offerings = CourseOffering::current()->whereIn('class_id', $schedules->pluck('class_id')->unique())
             ->withOccupiedCount()->get()->keyBy(fn (CourseOffering $offering) => $offering->class_id.':'.$offering->subject_id);
         $enrolled = $student->enrollments()->active()->with('courseOffering')->get()->keyBy('subject_id');
 
-        return view('student.courses', compact('classes', 'offerings', 'enrolled'));
+        $conflicts = $queue->conflicts($student);
+
+        return view('student.courses', compact('classes', 'offerings', 'enrolled', 'conflicts'));
     }
 
     public function enroll(Request $request, int $subject, EnrollmentQueue $queue): RedirectResponse

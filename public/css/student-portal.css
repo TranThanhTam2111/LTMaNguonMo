@@ -40,6 +40,10 @@ label { display: grid; gap: .3rem; font-weight: 600; }
 input, select { width: 100%; min-height: 2.55rem; padding: .45rem .6rem; border: 1px solid #94a3b8; color: inherit; background: white; border-radius: .4rem; }
 .filters { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; margin-bottom: .75rem; }
 .table-scroll { overflow-x: auto; }
+.course-slot { white-space: nowrap; }
+.button:disabled { opacity: .5; cursor: not-allowed; background: var(--blue); }
+.course-conflict { margin-top: .35rem; min-width: 10rem; color: #bc202c; font-size: .875rem; font-weight: 600; }
+.course-slot + .course-slot { margin-top: .5rem; }
 table { width: 100%; border-collapse: collapse; text-align: left; font-size: .95rem; }
 th, td { padding: .7rem .75rem; border-bottom: 1px solid var(--border); vertical-align: top; }
 th { white-space: nowrap; background: #eff6ff; color: #334155; }

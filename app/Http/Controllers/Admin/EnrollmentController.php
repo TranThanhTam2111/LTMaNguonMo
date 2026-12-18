@@ -9,6 +9,7 @@ use App\Models\SchoolClass;
 use App\Models\StudentEnrollment;
 use App\Models\Subject;
 use App\Services\EnrollmentQueue;
+use App\Services\OfferingCancellation;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -45,7 +46,7 @@ class EnrollmentController extends Controller
             ->leftJoinSub($counts, 'counts', 'counts.course_offering_id', '=', 'offerings.id')
             ->select('pairs.*', 'classes.class_code', 'classes.class_name', 'subjects.subject_code', 'subjects.subject_name',
                 'classes.department_id', 'departments.department_name', 'offerings.capacity',
-                'offerings.registration_semester')
+                'offerings.registration_semester', 'offerings.id as offering_id')
             ->selectRaw('COALESCE(offerings.status, ?) AS status, COALESCE(counts.registered, 0) AS registered', [CourseOffering::COLLECTING])
             ->selectRaw('(SELECT MAX(schedules.id) FROM schedules WHERE schedules.cancelled_at IS NULL
                 AND schedules.class_id = pairs.class_id AND schedules.subject_id = pairs.subject_id
@@ -64,7 +65,9 @@ class EnrollmentController extends Controller
             ->orderBy('departments.department_name')->orderBy('classes.department_id')
             ->orderBy('classes.class_code')->orderBy('subjects.subject_code')->paginate(20)->withQueryString();
 
-        return view('admin.enrollments.index', compact('classes', 'status', 'keyword', 'departments', 'departmentId'));
+        $cancelReasons = OfferingCancellation::reasons($classes->getCollection()->pluck('offering_id')->filter()->all());
+
+        return view('admin.enrollments.index', compact('classes', 'status', 'keyword', 'departments', 'departmentId', 'cancelReasons'));
     }
 
     public function settings(Request $request, SchoolClass $schoolClass, Subject $subject, EnrollmentQueue $queue): RedirectResponse
