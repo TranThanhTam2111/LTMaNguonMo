@@ -6,11 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\CourseOffering;
 use App\Models\Department;
 use App\Models\Schedule;
+use App\Models\StudentAttendance;
 use App\Models\Teacher;
 use App\Models\SchoolClass;
 use App\Models\Subject;
 use App\Services\SchedulePlan;
 use App\Services\TeachingPeriods;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
 use Illuminate\Http\Request;
 use App\Services\CatalogSearch;
@@ -121,10 +123,20 @@ class ScheduleController extends Controller
                     throw ValidationException::withMessages(['schedule' => 'Không thể xóa lịch có buổi dạy bù đã duyệt.']);
                 }
 
+                if (StudentAttendance::query()
+                    ->whereIn('schedule_session_id', $schedule->sessions()->select('id'))
+                    ->exists()) {
+                    throw ValidationException::withMessages(['schedule' => 'Không thể xóa lịch có buổi đã điểm danh.']);
+                }
+
                 $schedule->delete();
             }, 3);
-        } catch (\Illuminate\Database\ForeignKeyConstraintViolationException) {
-            return back()->withErrors(['schedule' => 'Không thể xóa lịch có buổi đã điểm danh.']);
+        } catch (QueryException $exception) {
+            if ((int) ($exception->errorInfo[1] ?? 0) !== 1451) {
+                throw $exception;
+            }
+
+            return back()->withErrors(['schedule' => 'Không thể xóa lịch vì còn dữ liệu liên quan.']);
         }
 
         return redirect()->route('admin.schedules.index')
