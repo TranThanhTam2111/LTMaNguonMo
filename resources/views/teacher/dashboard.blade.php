@@ -14,20 +14,25 @@
                 $id = $notice->data['schedule_id'] ?? null;
                 $schedule = $noticeSchedules->get($id);
                 $first = $schedule?->firstSession;
-                $label = match (true) {
-                    !$id => 'Thông báo trước đây',
-                    !$schedule => 'Không còn phân công',
-                    (bool) $schedule->cancelled_at => 'Lịch đã hủy',
-                    default => 'Lịch giảng dạy',
+                $cancelled = $schedule?->cancelled_at !== null
+                    || $schedule?->offering_status === \App\Models\CourseOffering::CANCELLED;
+                [$label, $color] = match (true) {
+                    !$id => ['Chưa xác định được lịch', 'text-secondary'],
+                    !$schedule => ['Không còn phân công', 'text-secondary'],
+                    $cancelled => ['[ĐÃ HUỶ]', 'text-danger'],
+                    $schedule->offering_status === \App\Models\CourseOffering::OPENED => ['Đã duyệt mở', 'badge text-bg-success'],
+                    default => ['Chờ duyệt mở lớp', 'badge text-bg-warning'],
                 };
             @endphp
             <article class="border-top py-2">
-                <strong>{{ $label }} · {{ $schedule?->subject?->subject_name ?? $notice->data['subject'] }} · {{ $schedule?->schoolClass?->class_code ?? $notice->data['class_code'] }}</strong>
-                <div>
+                <strong><span class="{{ $color }}">{{ $label }}</span> {{ $schedule?->subject?->subject_name ?? $notice->data['subject'] }} · {{ $schedule?->schoolClass?->class_code ?? $notice->data['class_code'] }}</strong>
+                <div @class(['text-decoration-line-through text-secondary' => $cancelled])>
                     {{ $schedule?->semester ?? $notice->data['semester'] }} · Buổi đầu {{ \Carbon\CarbonImmutable::parse($first?->session_date ?? $notice->data['first_date'])->format('d/m/Y') }}
                     · Tiết {{ $first?->start_period ?? $notice->data['start_period'] }}–{{ $first?->end_period ?? $notice->data['end_period'] }} · Phòng {{ $first?->room ?? $notice->data['room'] }}
                 </div>
-                @if ($first && !$schedule->cancelled_at)
+                @if ($cancelled)
+                    <div class="small text-secondary">Quản trị viên đã hủy lớp học phần này.</div>
+                @elseif ($first)
                     <a href="{{ route('teacher.schedules.index', ['date' => $first->session_date]) }}">Xem lịch giảng dạy</a>
                 @endif
             </article>

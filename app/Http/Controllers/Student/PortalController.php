@@ -30,11 +30,13 @@ class PortalController extends Controller
             return view('student.dashboard', ['student' => null]);
         }
 
+        $week = CarbonImmutable::today('Asia/Ho_Chi_Minh')->startOfWeek(CarbonInterface::MONDAY);
+
         return view('student.dashboard', [
             'student' => $student->load('schoolClass.major'),
             'enrollmentCount' => $student->enrollments()->active()
                 ->whereDoesntHave('courseOffering', fn ($query) => $query->where('status', CourseOffering::CANCELLED))->count(),
-            'classSessions' => $this->classSchedule($student)->opened()->count(),
+            'weeklySessions' => Schedule::calendar($this->personalSchedule($student), $week, $week->addDays(6))->count(),
             'notices' => StudentNotice::visibleTo($student)->latest('published_at')->latest('id')->limit(3)->get(),
         ]);
     }
@@ -103,11 +105,9 @@ class PortalController extends Controller
         $student = $this->student($request);
         $filters = $request->validate([
             'day' => ['nullable', 'integer', 'between:2,8'],
-            'scope' => ['nullable', 'in:class,registered'],
             'date' => ['nullable', 'date_format:Y-m-d'],
             'mode' => ['nullable', 'in:week,day'],
         ]);
-        $scope = $filters['scope'] ?? 'class';
         $today = CarbonImmutable::today('Asia/Ho_Chi_Minh');
         $reference = isset($filters['date']) ? CarbonImmutable::parse($filters['date'], $today->timezone) : $today;
         $weekStart = $reference->startOfWeek(CarbonInterface::MONDAY);
@@ -117,16 +117,14 @@ class PortalController extends Controller
             $reference = $weekStart->addDays($filters['day'] - 2);
         }
 
-        $query = ($scope === 'registered' ? Schedule::registeredBy($student) : $this->classSchedule($student))
-            ->opened()->with(['subject', 'teacher.user']);
         $schedules = Schedule::calendar(
-            $query,
+            $this->personalSchedule($student)->with(['subject', 'schoolClass', 'teacher.user']),
             $mode === 'day' ? $reference : $weekStart,
             $mode === 'day' ? $reference : $weekStart->addDays(6),
             showSuspended: true,
         );
 
-        return view('student.timetable', compact('student', 'schedules', 'scope', 'mode', 'reference', 'weekStart', 'today'));
+        return view('student.timetable', compact('student', 'schedules', 'mode', 'reference', 'weekStart', 'today'));
     }
 
     public function attendance(Request $request): View
@@ -227,8 +225,8 @@ class PortalController extends Controller
     }
 
     /** @return Builder<Schedule> */
-    private function classSchedule(Student $student): Builder
+    private function personalSchedule(Student $student): Builder
     {
-        return Schedule::query()->where('class_id', $student->class_id);
+        return Schedule::registeredBy($student)->opened();
     }
 }

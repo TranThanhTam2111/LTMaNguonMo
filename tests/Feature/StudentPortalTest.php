@@ -187,6 +187,7 @@ class StudentPortalTest extends TestCase
         $this->get(route('admin.schedules.index', ['status' => 'cancelled', 'keyword' => 'B102']))
             ->assertOk()->assertSee('B102')->assertDontSee(route('admin.schedules.edit', $old));
         $this->get(route('admin.schedules.edit', $old))->assertNotFound();
+        $this->travel(1)->minute();
         $this->post(route('admin.schedules.store'), $payload)->assertSessionHasNoErrors();
         $new = CourseOffering::current()->where('subject_id', $subject->id)->sole();
         $this->assertSame(CourseOffering::COLLECTING, $new->status);
@@ -199,6 +200,9 @@ class StudentPortalTest extends TestCase
         $this->actingAs($second->user)->post($register, ['class_id' => $old->class_id])->assertSessionHasNoErrors();
         $this->actingAs($admin)->patch($decision, ['status' => 'opened'])->assertSessionHasNoErrors();
         $current = Schedule::where('subject_id', $subject->id)->sole();
+        $this->actingAs($teacher)->get('/teacher')->assertOk()->assertSee('Đã duyệt mở');
+        $notice = $teacher->notifications()->sole();
+        $notice->update(['data' => array_diff_key($notice->data, ['schedule_id' => true])]);
         $this->actingAs($teacher)->get($calendar)->assertOk()->assertSee('B102');
         $this->get(route('teacher.attendance.show', $current))->assertOk()
             ->assertSee($second->student_code)->assertDontSee($student->student_code);
@@ -209,11 +213,54 @@ class StudentPortalTest extends TestCase
         $this->assertSame(2, $new->occupied()->count());
         $this->get($timetable)->assertOk()->assertSee('B102');
         $this->actingAs($admin)->patch($decision, ['status' => 'cancelled', 'schedule_id' => $current->id])->assertSessionHasNoErrors();
-        $this->actingAs($teacher)->get('/teacher')->assertOk()->assertSee('Lịch đã hủy')->assertDontSee('Xem lịch giảng dạy');
+        $migration = require database_path('migrations/2026_12_19_000003_link_legacy_teaching_notices.php');
+        $migration->up();
+        $this->assertSame($current->id, $notice->refresh()->data['schedule_id']);
+        $this->actingAs($teacher)->get('/teacher')->assertOk()->assertSee('class="text-danger">[ĐÃ HUỶ]', false)
+            ->assertSee('text-decoration-line-through')->assertDontSee('Xem lịch giảng dạy');
         $this->actingAs($admin);
         $this->post(route('admin.schedules.store'), $payload)->assertSessionHasNoErrors();
         $this->assertSame(2, Schedule::cancelled()->where('subject_id', $subject->id)->count());
+        $this->assertSame(2, $teacher->notifications()->count());
+        $this->actingAs($teacher)->get('/teacher')->assertOk()
+            ->assertSeeInOrder(['Chờ duyệt mở lớp', 'Xem lịch giảng dạy', '[ĐÃ HUỶ]']);
         $this->assertSame(0, CourseOffering::current()->where('subject_id', $subject->id)->sole()->occupied()->count());
+    }
+
+    public function test_enrollment_notices_follow_only_registered_students_and_preserve_cancellations(): void
+    {
+        [$student, $other, $subject] = $this->classroom();
+        $admin = $this->administrator();
+        $register = route('student.enrollments.store', $subject);
+        $decision = route('admin.enrollments.decision', ['schoolClass' => $student->class_id, 'subject' => $subject]);
+        $this->actingAs($student->user)->post($register)->assertSessionHasNoErrors();
+        $notice = StudentNotice::sole();
+        $detail = route('student.notices.show', $notice);
+        $pages = [route('student.dashboard'), route('student.notices'), $detail];
+        foreach ($pages as $page) {
+            $this->get($page)->assertOk()->assertSee('[CHỜ DUYỆT]')->assertSee($subject->subject_name);
+        }
+        $this->delete(route('student.enrollments.destroy', $subject))->assertSessionHasNoErrors();
+        $this->get($detail)->assertNotFound();
+        $this->post($register)->assertSessionHasNoErrors();
+        $this->actingAs($admin)->patch($decision, ['status' => 'opened'])->assertSessionHasNoErrors();
+        $this->actingAs($student->user);
+        foreach ($pages as $page) {
+            $this->get($page)->assertOk()->assertSee('[ĐÃ MỞ LỚP]')->assertDontSee('[CHỜ DUYỆT]');
+        }
+        $this->actingAs($admin)->patch($decision, ['status' => 'cancelled'])->assertSessionHasNoErrors();
+        $this->actingAs($student->user);
+        foreach ($pages as $page) {
+            $this->get($page)->assertOk()->assertSee('[ĐÃ HUỶ]')->assertDontSee('[ĐÃ MỞ LỚP]');
+        }
+        $this->actingAs($other->user)->get($detail)->assertNotFound();
+        $this->get(route('student.notices'))->assertOk()->assertDontSee('[ĐÃ HUỶ]');
+        $this->assertDatabaseCount('student_notices', 1);
+        $notice->forceDelete();
+        \App\Services\EnrollmentNotices::backfill();
+        \App\Services\EnrollmentNotices::backfill();
+        $this->assertDatabaseCount('student_notices', 1);
+        $this->actingAs($student->user)->get(route('student.dashboard'))->assertOk()->assertSee('[ĐÃ HUỶ]');
     }
 
     public function test_makeup_checks_every_students_schedule_again_when_approved(): void
@@ -294,7 +341,9 @@ class StudentPortalTest extends TestCase
         $this->patchJson($decision, ['decision' => 'approved'])->assertUnprocessable();
         $notice = \App\Models\StudentNotice::firstOrFail();
         $this->actingAs($other->user)->get(route('student.notices.show', $notice))
-            ->assertOk()->assertSee('18/12/2026')->assertSee('A101');
+            ->assertOk()->assertSee('[LỊCH HỌC BÙ]')->assertSee('18/12/2026')->assertSee('A101');
+        $this->get(route('student.dashboard'))->assertOk()->assertSee('[LỊCH HỌC BÙ]');
+        $this->get(route('student.notices'))->assertOk()->assertSee('[LỊCH HỌC BÙ]');
         $this->get(route('student.timetable', ['mode' => 'day', 'date' => '2026-12-18', 'scope' => 'registered']))
             ->assertOk()->assertSee('Học bù')->assertSee('A101');
         $this->get(route('student.timetable', ['mode' => 'day', 'date' => '2026-12-17', 'scope' => 'registered']))
@@ -485,7 +534,7 @@ class StudentPortalTest extends TestCase
         $this->actingAs($student->user)->get($detail)->assertForbidden();
     }
 
-    public function test_class_timetable_and_enrollment_without_a_class_target_use_the_home_class(): void
+    public function test_timetable_only_shows_registered_lessons_even_with_old_class_links(): void
     {
         [$student, $other, $subject, $otherSubject] = $this->classroom();
         CourseOffering::create(['class_id' => $student->class_id, 'subject_id' => $subject->id, 'status' => CourseOffering::OPENED, 'minimum_enrollment' => 1]);
@@ -493,11 +542,14 @@ class StudentPortalTest extends TestCase
         $this->actingAs($student->user);
         $this->get(route('student.dashboard'))->assertOk()->assertSee($student->student_code);
         $this->get(route('student.courses'))->assertOk()->assertSee($subject->subject_name)->assertSee($otherSubject->subject_name);
-        $this->get(route('student.timetable'))->assertOk()->assertSee('ROOM-A')->assertDontSee('ROOM-B');
+        $this->get(route('student.timetable'))->assertOk()->assertDontSee('ROOM-A')->assertDontSee('ROOM-B');
+        $this->get(route('student.timetable', ['scope' => 'class']))->assertOk()
+            ->assertDontSee('ROOM-A')->assertDontSee('Phạm vi')->assertDontSee('ROOM-B');
+        $this->post(route('student.enrollments.store', $subject))->assertSessionHasNoErrors();
         $this->get(route('student.timetable', ['day' => 3]))->assertOk()->assertDontSee('ROOM-A');
-        $this->get(route('student.timetable', ['mode' => 'week', 'date' => '2026-12-09']))
+        $this->get(route('student.timetable', ['mode' => 'week', 'scope' => 'class', 'date' => '2026-12-09']))
             ->assertOk()->assertSee('Thứ 2')->assertSee('Chủ nhật')->assertSee('ROOM-A')
-            ->assertSee(route('student.timetable', ['mode' => 'week', 'scope' => 'class', 'date' => '2026-12-16']));
+            ->assertSee(route('student.timetable', ['mode' => 'week', 'date' => '2026-12-16']));
         $this->get(route('student.timetable', ['mode' => 'day', 'date' => '2026-12-08']))
             ->assertOk()->assertSee('Lịch ngày 08/12/2026')->assertDontSee('ROOM-A')->assertDontSee('Chủ nhật');
         $this->post(route('student.enrollments.store', $otherSubject))->assertNotFound();
@@ -532,6 +584,12 @@ class StudentPortalTest extends TestCase
         ]);
         $this->get(route('student.timetable', ['scope' => 'registered']))
             ->assertOk()->assertSee('ROOM-B')->assertDontSee('ROOM-A');
+        CourseOffering::create(['class_id' => $student->class_id, 'subject_id' => $subject->id, 'status' => CourseOffering::OPENED]);
+        $this->get(route('student.timetable'))->assertOk()->assertSee('LB · MHB')->assertSee('ROOM-B')->assertDontSee('ROOM-A');
+        $this->get(route('student.timetable', ['scope' => 'class']))->assertOk()
+            ->assertSee('LB · MHB')->assertSee('ROOM-B')->assertDontSee('ROOM-A')->assertDontSee('Tham khảo')
+            ->assertViewHas('schedules', fn ($rows) => $rows->count() === 1);
+        $this->get(route('student.dashboard'))->assertOk()->assertViewHas('weeklySessions', 1);
         $this->actingAs($this->administrator())->get(route('admin.students.show', $student))
             ->assertOk()->assertSee('ROOM-B');
         $this->actingAs($schedule->teacher->user)->get(route('teacher.attendance.show', $schedule))

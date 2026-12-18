@@ -13,6 +13,11 @@ h2 { font-size: 1.18rem; }
 .empty { padding: .9rem 0; }
 .notice-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .65rem; border-top: 1px solid var(--border); padding: .8rem 0; }
 .notice-title { margin-top: 1rem; }
+.notice-state { display: inline-block; margin-right: .3rem; }
+.notice-collecting { color: #946000; }
+.notice-opened { color: #087443; }
+.notice-cancelled { color: #c62432; }
+.notice-makeup { color: #164ac6; }
 .notice-body { margin-top: 1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .message { padding: .7rem 1rem; border-radius: .5rem; border: 1px solid #bfdbfe; background: #eff6ff; }
 .error { border-color: #e9bbbb; background: #fff1f1; color: #8d2525; padding-left: 2rem; }

@@ -50,6 +50,7 @@ class EnrollmentQueue
             $enrollment->queue_position = $offering->last_position;
             $enrollment->status = StudentEnrollment::APPROVED;
             $enrollment->save();
+            EnrollmentNotices::publish($offering, $student->id);
 
             return $enrollment;
         }, 3);
@@ -75,6 +76,11 @@ class EnrollmentQueue
             }
 
             $current->update(['status' => StudentEnrollment::CANCELLED]);
+            if ($offering) {
+                DB::table('student_notices')->where('notice_type', 'enrollment')
+                    ->where('course_offering_id', $offering->id)->where('student_id', $current->student_id)
+                    ->update(['deleted_at' => now()]);
+            }
         }, 3);
     }
 
@@ -170,6 +176,9 @@ class EnrollmentQueue
             }
 
             $offering->update(['status' => $status]);
+            if ($offering->wasChanged('status')) {
+                EnrollmentNotices::publish($offering);
+            }
         }, 3);
     }
 

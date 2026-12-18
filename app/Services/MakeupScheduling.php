@@ -87,6 +87,7 @@ class MakeupScheduling
             $original = CarbonImmutable::parse($proposal->original_date)->format('d/m/Y');
             $makeup = CarbonImmutable::parse($proposal->makeup_date)->format('d/m/Y');
             $notice = new StudentNotice;
+            $notice->notice_type = 'makeup';
             $notice->courseOffering()->associate($offering);
             $notice->title = 'Lịch học bù: '.$schedule->subject->subject_name;
             $notice->body = "Buổi ngày {$original} (tiết {$proposal->original_start_period}–{$proposal->original_end_period}) được nghỉ.\n"

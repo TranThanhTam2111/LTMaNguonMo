@@ -7,6 +7,7 @@ use App\Http\Controllers\StudentController;
 use App\Http\Controllers\Teacher\ProfileController;
 use App\Http\Controllers\PersonalPhotoController;
 use App\Models\Department;
+use App\Models\CourseOffering;
 use App\Models\Schedule;
 use App\Models\SchoolClass;
 use App\Models\Student;
@@ -94,9 +95,12 @@ Route::prefix('teacher')->middleware(['auth', 'role:Teacher'])->group(function (
     // Trang chủ giảng viên
     Route::get('/', function (\Illuminate\Http\Request $request) {
         $scheduleNotices = $request->user()->notifications()
-            ->where('type', TeachingScheduleCreated::class)->latest()->paginate(10);
+            ->where('type', TeachingScheduleCreated::class)->latest()->orderByDesc('data->schedule_id')->paginate(10);
 
         $noticeSchedules = Schedule::withoutGlobalScope('active')
+            ->addSelect(['offering_status' => CourseOffering::current()->select('status')
+                ->whereColumn('course_offerings.class_id', 'schedules.class_id')
+                ->whereColumn('course_offerings.subject_id', 'schedules.subject_id')])
             ->where('teacher_id', $request->user()->teacher?->id)
             ->whereIn('id', $scheduleNotices->getCollection()->pluck('data.schedule_id')->filter())
             ->with(['firstSession', 'subject', 'schoolClass'])->get()->keyBy('id');

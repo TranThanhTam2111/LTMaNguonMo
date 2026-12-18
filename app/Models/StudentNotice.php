@@ -36,8 +36,10 @@ class StudentNotice extends Model
     #[Scope]
     protected function visibleTo(Builder $query, Student $student): void
     {
-        $query->where('published_at', '<=', now())
+        $query->with('courseOffering:id,status')->where('published_at', '<=', now())
             ->where(fn (Builder $audience) => $audience->whereNull('course_offering_id')
+                ->orWhere(fn (Builder $private) => $private->where('notice_type', 'enrollment')
+                    ->where('student_id', $student->id))
                 ->orWhereHas('courseOffering', fn (Builder $offering) => $offering
                     ->where('status', CourseOffering::OPENED)
                     ->where(fn (Builder $recipients) => $recipients

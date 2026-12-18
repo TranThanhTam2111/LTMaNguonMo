@@ -16,6 +16,7 @@ class NoticeController extends Controller
     {
         $archived = $request->boolean('archived');
         $notices = StudentNotice::with(['schoolClass', 'student', 'courseOffering.schoolClass', 'courseOffering.subject'])
+            ->where(fn ($query) => $query->whereNull('notice_type')->orWhere('notice_type', '!=', 'enrollment'))
             ->when($archived, fn ($query) => $query->onlyTrashed())
             ->latest('created_at')->latest('id')->paginate(20)->withQueryString();
 
@@ -24,6 +25,7 @@ class NoticeController extends Controller
 
     public function form(?StudentNotice $notice = null): View
     {
+        abort_if($notice?->notice_type === 'enrollment', 404);
         return view('admin.notices.form', [
             'notice' => $notice?->load(['student', 'courseOffering.schoolClass', 'courseOffering.subject']),
             'classes' => SchoolClass::orderBy('class_code')->get(),
@@ -32,6 +34,7 @@ class NoticeController extends Controller
 
     public function save(Request $request, ?StudentNotice $notice = null): RedirectResponse
     {
+        abort_if($notice?->notice_type === 'enrollment', 404);
         $data = $request->validate([
             'title' => ['required', 'string', 'max:180'],
             'body' => ['required', 'string', 'max:20000'],
@@ -57,6 +60,7 @@ class NoticeController extends Controller
 
     public function destroy(StudentNotice $notice): RedirectResponse
     {
+        abort_if($notice->notice_type === 'enrollment', 404);
         $notice->delete();
 
         return to_route('admin.notices.index')->with('success', 'Đã chuyển thông báo vào danh sách đã xóa.');
@@ -64,7 +68,9 @@ class NoticeController extends Controller
 
     public function restore(int $notice): RedirectResponse
     {
-        StudentNotice::onlyTrashed()->findOrFail($notice)->restore();
+        $archived = StudentNotice::onlyTrashed()->findOrFail($notice);
+        abort_if($archived->notice_type === 'enrollment', 404);
+        $archived->restore();
 
         return to_route('admin.notices.index', ['archived' => 1])->with('success', 'Đã khôi phục thông báo.');
     }

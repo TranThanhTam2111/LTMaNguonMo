@@ -1,6 +1,6 @@
 @props([
     'schedules', 'mode', 'reference', 'weekStart', 'today', 'routeName',
-    'scope' => null, 'classCode' => null, 'offeringStatuses' => null,
+    'classCode' => null, 'offeringStatuses' => null,
 ])
 
 @push('styles')
@@ -21,7 +21,7 @@
         default => 'evening',
     }]);
     $types = ['theory' => 'Lý thuyết', 'practice' => 'Thực hành', 'other' => 'Chưa phân loại'];
-    $filters = ['mode' => $mode] + ($scope === null ? [] : ['scope' => $scope]);
+    $filters = ['mode' => $mode];
     $step = $singleDay ? 1 : 7;
 @endphp
 
@@ -36,19 +36,11 @@
                 @endif
             </h2>
             @if ($classCode)
-                <p>Lớp {{ $classCode }}</p>
+                <p>Lớp hành chính {{ $classCode }}</p>
             @endif
         </div>
 
         <form class="weekly-filters" method="get" action="{{ route($routeName) }}">
-            @if ($scope !== null)
-                <label>Phạm vi
-                    <select name="scope">
-                        <option value="class" @selected($scope === 'class')>Lịch của lớp</option>
-                        <option value="registered" @selected($scope === 'registered')>Môn đã đăng ký</option>
-                    </select>
-                </label>
-            @endif
             <label>Chế độ
                 <select name="mode">
                     <option value="week" @selected(! $singleDay)>Cả tuần</option>
@@ -101,12 +93,12 @@
                                                 <span class="weekly-suspended-ribbon">Tạm ngưng</span>
                                             @endif
                                             <h3>{{ $schedule->subject?->subject_name ?? 'Chưa có môn học' }}</h3>
-                                            <p class="weekly-course-code">{{ $classCode ?? $schedule->schoolClass?->class_code }} · {{ $schedule->subject?->subject_code }}</p>
+                                            <p class="weekly-course-code">{{ $schedule->schoolClass?->class_code ?? $classCode }} · {{ $schedule->subject?->subject_code }}</p>
                                             <p>{{ $types[$type] }}{{ $schedule->is_makeup ? ' · Học bù' : '' }}</p>
                                             <p>Tiết {{ $schedule->start_period }}–{{ $schedule->end_period }}<br>{{ substr($schedule->start_time, 0, 5) }}–{{ substr($schedule->end_time, 0, 5) }}</p>
                                             <p>Phòng {{ $schedule->room }}</p>
                                             @if ($schedule->suspended_for_date)
-                                                <p><a href="{{ route($routeName, ['mode' => 'day', 'scope' => $scope, 'date' => $schedule->suspended_for_date]) }}">
+                                                <p><a href="{{ route($routeName, ['mode' => 'day', 'date' => $schedule->suspended_for_date]) }}">
                                                     Học bù {{ \Carbon\CarbonImmutable::parse($schedule->suspended_for_date)->format('d/m/Y') }}
                                                 </a></p>
                                             @endif

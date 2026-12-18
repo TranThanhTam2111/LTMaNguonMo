@@ -25,7 +25,7 @@
             </div>
             @forelse ($notices as $notice)
                 <div class="notice-row">
-                    <a href="{{ route('student.notices.show', $notice) }}">{{ $notice->title }}</a>
+                    <a href="{{ route('student.notices.show', $notice) }}">@include('student.notice-title')</a>
                     <time datetime="{{ $notice->published_at->toDateString() }}">{{ $notice->published_at->format('d/m/Y') }}</time>
                 </div>
             @empty
@@ -37,7 +37,7 @@
                 <span>Môn đã đăng ký</span><strong>{{ $enrollmentCount }}</strong>
             </a>
             <a class="panel metric" href="{{ route('student.timetable') }}">
-                <span>Buổi học của lớp mỗi tuần</span><strong>{{ $classSessions }}</strong>
+                <span>Buổi học của tôi tuần này</span><strong>{{ $weeklySessions }}</strong>
             </a>
         </div>
     @endif
