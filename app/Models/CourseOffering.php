@@ -30,6 +30,12 @@ class CourseOffering extends Model
 
     protected $fillable = ['class_id', 'subject_id', 'capacity', 'minimum_enrollment', 'status'];
 
+    #[Scope]
+    protected function current(Builder $query): void
+    {
+        $query->where('course_offerings.is_current', true);
+    }
+
     public function schoolClass(): BelongsTo
     {
         return $this->belongsTo(SchoolClass::class, 'class_id');

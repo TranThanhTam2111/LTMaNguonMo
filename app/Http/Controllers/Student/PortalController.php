@@ -60,7 +60,7 @@ class PortalController extends Controller
 
         $classes = Schedule::availableTo($student)->select('class_id', 'subject_id')->distinct()
             ->with(['subject', 'schoolClass'])->orderBy('subject_id')->orderBy('class_id')->get();
-        $offerings = CourseOffering::whereIn('class_id', $classes->pluck('class_id')->unique())
+        $offerings = CourseOffering::current()->whereIn('class_id', $classes->pluck('class_id')->unique())
             ->withOccupiedCount()->get()->keyBy(fn (CourseOffering $offering) => $offering->class_id.':'.$offering->subject_id);
         $enrolled = $student->enrollments()->active()->with('courseOffering')->get()->keyBy('subject_id');
 

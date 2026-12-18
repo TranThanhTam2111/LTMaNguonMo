@@ -32,7 +32,7 @@
             $collecting = $class->status === \App\Models\CourseOffering::COLLECTING;
             $cancelled = $class->status === \App\Models\CourseOffering::CANCELLED;
             $minimum = \App\Models\CourseOffering::MINIMUM_ENROLLMENT;
-            $eligible = $class->has_schedule && $class->registered >= $minimum;
+            $eligible = $class->schedule_id && $class->registered >= $minimum;
             $params = ['schoolClass' => $class->class_id, 'subject' => $class->subject_id];
         @endphp
         <section class="card mb-3" aria-labelledby="class-{{ $class->class_id }}-{{ $class->subject_id }}">
@@ -53,7 +53,7 @@
                     <div><strong class="fs-4 d-block">{{ $class->capacity ?? '—' }}</strong><span class="text-secondary">Số chỗ tối đa</span></div>
                     @if ($collecting)
                         <div class="align-self-center">
-                            @if (! $class->has_schedule)
+                            @if (! $class->schedule_id)
                                 <span class="text-danger">Chưa có lịch học</span>
                             @elseif ($eligible)
                                 <strong class="text-success">Đủ điều kiện mở</strong>
@@ -68,16 +68,21 @@
                     <form class="d-flex flex-wrap align-items-end gap-2 mb-3" method="post" action="{{ route('admin.enrollments.settings', $params) }}">
                         @csrf
                         @method('PATCH')
+                        <input type="hidden" name="schedule_id" value="{{ $class->schedule_id ?? 0 }}">
                         <label class="small">Tối đa
                             <input type="number" name="capacity" class="form-control form-control-sm" min="1" max="10000" value="{{ $class->capacity }}" placeholder="Không giới hạn">
                         </label>
                         <label class="small">Học kỳ đăng ký
+                            @if ($class->schedule_semester)
+                                <input class="form-control form-control-sm" readonly value="{{ $class->schedule_semester }}">
+                            @else
                             @include('shared.semester-select', [
                                 'name' => 'registration_semester',
                                 'selected' => $class->registration_semester ?? config('academic.registration_semester'),
                                 'required' => true,
                                 'selectClass' => 'form-select form-select-sm',
                             ])
+                            @endif
                         </label>
                         <button class="btn btn-outline-secondary btn-sm">Lưu cấu hình lớp</button>
                     </form>
@@ -86,10 +91,12 @@
                             <form method="post" action="{{ route('admin.enrollments.decision', $params) }}">
                                 @csrf
                                 @method('PATCH')
+                                <input type="hidden" name="schedule_id" value="{{ $class->schedule_id ?? 0 }}">
                                 <button class="btn btn-success btn-sm" name="status" value="opened" @disabled(! $eligible)>Duyệt mở lớp</button>
                             </form>
                         @endif
-                        <form method="post" action="{{ route('admin.enrollments.decision', $params) }}" onsubmit="return confirm('Hủy lớp học phần này? Sinh viên sẽ thấy trạng thái lớp đã hủy.')">
+                        <form method="post" action="{{ route('admin.enrollments.decision', $params) }}" onsubmit="return confirm('Hủy lớp học phần và toàn bộ lịch giảng dạy của lớp này? Sinh viên sẽ thấy trạng thái lớp đã hủy.')">
+                            <input type="hidden" name="schedule_id" value="{{ $class->schedule_id ?? 0 }}">
                             @csrf
                             @method('PATCH')
                             <button class="btn btn-outline-danger btn-sm" name="status" value="cancelled">Hủy lớp</button>

@@ -49,7 +49,8 @@
             @endunless
             @unless ($account?->teacher)
                 <label class="col-md-6" data-account-profile="Teacher">Mã giảng viên
-                    <input class="form-control" name="teacher_code" value="{{ old('teacher_code') }}" maxlength="20">
+                    <input class="form-control" name="teacher_code" value="{{ old('teacher_code') }}"
+                           pattern="{{ \App\Models\Teacher::CODE_PATTERN }}" maxlength="20" placeholder="Ví dụ: GV011">
                 </label>
                 <label class="col-md-6" data-account-profile="Teacher">Khoa
                     <select class="form-select" name="department_id">

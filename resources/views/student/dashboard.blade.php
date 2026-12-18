@@ -2,27 +2,22 @@
 @section('title', 'Tổng quan')
 
 @section('content')
-    <section class="intro">
-        <h2>Xin chào, {{ auth()->user()->name }}</h2>
-        @if ($student)
+    @if ($student)
+        <a class="intro" href="{{ route('student.profile') }}" aria-label="Xem thông tin cá nhân">
+            <h2>Xin chào, {{ auth()->user()->name }}</h2>
             <p>{{ $student->student_code }} · {{ $student->schoolClass->class_code }} · {{ $student->schoolClass->class_name }}</p>
             @if ($student->schoolClass->major)
                 <p>{{ $student->schoolClass->major->major_name }}</p>
             @endif
-        @else
+        </a>
+    @else
+        <section class="intro">
+            <h2>Xin chào, {{ auth()->user()->name }}</h2>
             <p>Tài khoản chưa có hồ sơ sinh viên. Vui lòng liên hệ quản trị viên để được liên kết hồ sơ.</p>
-        @endif
-    </section>
+        </section>
+    @endif
 
     @if ($student)
-        <div class="metrics">
-            <a class="panel metric" href="{{ route('student.enrollments') }}">
-                <span>Môn đã đăng ký</span><strong>{{ $enrollmentCount }}</strong>
-            </a>
-            <a class="panel metric" href="{{ route('student.timetable') }}">
-                <span>Buổi học của lớp mỗi tuần</span><strong>{{ $classSessions }}</strong>
-            </a>
-        </div>
         <section class="panel">
             <div class="section-top">
                 <h2>Thông báo gần đây</h2>
@@ -37,5 +32,13 @@
                 <p class="muted">Bạn chưa có thông báo mới.</p>
             @endforelse
         </section>
+        <div class="metrics">
+            <a class="panel metric" href="{{ route('student.enrollments') }}">
+                <span>Môn đã đăng ký</span><strong>{{ $enrollmentCount }}</strong>
+            </a>
+            <a class="panel metric" href="{{ route('student.timetable') }}">
+                <span>Buổi học của lớp mỗi tuần</span><strong>{{ $classSessions }}</strong>
+            </a>
+        </div>
     @endif
 @endsection

@@ -1,4 +1,5 @@
 <?php
+use App\Http\Controllers\Admin\ProfileController as AdminProfileController;
 use App\Http\Controllers\Admin\ScheduleController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ScheduleRecordsController;
@@ -11,6 +12,7 @@ use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
+use App\Notifications\TeachingScheduleCreated;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\TeacherController;
 Route::get('/', function () {
@@ -47,6 +49,9 @@ Route::prefix('admin')->middleware(['auth', 'role:Admin'])->group(function () {
             'teacherCount'
         ));
     });
+
+    Route::view('/profile', 'admin.profile')->name('admin.profile');
+    Route::patch('/profile', [AdminProfileController::class, 'update'])->name('admin.profile.update');
 
     Route::get('/departments', function () {
         $departments = Department::all();
@@ -87,8 +92,16 @@ Route::prefix('admin')->middleware(['auth', 'role:Admin'])->group(function () {
 Route::prefix('teacher')->middleware(['auth', 'role:Teacher'])->group(function () {
 
     // Trang chủ giảng viên
-    Route::get('/', function () {
-        return view('teacher.dashboard');
+    Route::get('/', function (\Illuminate\Http\Request $request) {
+        $scheduleNotices = $request->user()->notifications()
+            ->where('type', TeachingScheduleCreated::class)->latest()->paginate(10);
+
+        $noticeSchedules = Schedule::withoutGlobalScope('active')
+            ->where('teacher_id', $request->user()->teacher?->id)
+            ->whereIn('id', $scheduleNotices->getCollection()->pluck('data.schedule_id')->filter())
+            ->with(['firstSession', 'subject', 'schoolClass'])->get()->keyBy('id');
+
+        return view('teacher.dashboard', compact('scheduleNotices', 'noticeSchedules'));
     });
 
     Route::get('/schedules', [ScheduleRecordsController::class, 'teacherSchedule'])->name('teacher.schedules.index');
@@ -109,13 +122,14 @@ Route::prefix('teacher')->middleware(['auth', 'role:Teacher'])->group(function (
 
     // Xem lớp học và môn học được phân công
     Route::get('/assignments', function () {
-        $teacher = Teacher::with(['classes', 'subjects'])
+        $teacher = Teacher::with('classes')
             ->where('user_id', auth()->id())
             ->firstOrFail();
 
         $classes = $teacher->classes;
         $gradableSubjects = Schedule::opened()->where('teacher_id', $teacher->id)->distinct()->pluck('subject_id');
-        $subjects = $teacher->subjects->merge(Subject::whereKey($gradableSubjects)->get())->sortBy('subject_code')->values();
+        $subjects = Subject::whereHas('major', fn ($major) => $major->where('department_id', $teacher->department_id))
+            ->orderBy('subject_code')->get();
 
         return view('teacher.assignments.index', compact(
             'teacher',

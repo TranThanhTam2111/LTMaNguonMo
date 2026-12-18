@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Department;
 use App\Models\Role;
 use App\Models\SchoolClass;
+use App\Models\Teacher;
 use App\Models\User;
 use Closure;
 use Illuminate\Contracts\View\View;
@@ -77,9 +78,9 @@ class AccountController extends Controller
             ],
             'student_code' => [Rule::excludeIf(! $needsStudent), 'required', 'string', 'max:20', 'unique:students'],
             'class_id' => [Rule::excludeIf(! $needsStudent), 'required', 'integer', \Illuminate\Validation\Rule::exists('school_classes', 'id')->whereNull('deleted_at')],
-            'teacher_code' => [Rule::excludeIf(! $needsTeacher), 'required', 'string', 'max:20', 'unique:teachers'],
+            'teacher_code' => [Rule::excludeIf(! $needsTeacher), 'required', 'string', 'max:20', Teacher::CODE_RULE, 'unique:teachers'],
             'department_id' => [Rule::excludeIf(! $needsTeacher), 'required', 'integer', 'exists:departments,id'],
-        ]);
+        ], ['teacher_code.regex' => Teacher::CODE_FORMAT_MESSAGE]);
 
         DB::transaction(function () use ($account, $data, $roleId, $needsStudent, $needsTeacher): void {
             $user = $account ?? new User;

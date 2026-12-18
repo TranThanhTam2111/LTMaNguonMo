@@ -38,6 +38,7 @@
         @endif
 
         <h2 class="h6 fw-semibold">Thông tin lớp học</h2>
+        <p class="small text-danger mb-2" role="status" id="scheduleConflict" hidden></p>
         <div class="mb-3">
             <label class="form-label fw-medium">Giảng viên</label>
 
@@ -45,7 +46,7 @@
                 <option value="">-- Chọn giảng viên --</option>
 
                 @foreach ($teachers as $teacher)
-                    <option value="{{ $teacher->id }}"
+                    <option value="{{ $teacher->id }}" data-department="{{ $teacher->department_id }}"
                         {{ old('teacher_id', $schedule?->teacher_id) == $teacher->id ? 'selected' : '' }}>
                         {{ $teacher->user?->name ?? $teacher->teacher_code }}
                         ({{ $teacher->teacher_code }})
@@ -59,10 +60,10 @@
             <label class="form-label fw-medium">Môn học</label>
 
             <select name="subject_id" id="subjectSelect" class="form-select" required>
-                <option value="">-- Chọn môn học --</option>
+                <option value="">Chọn giảng viên trước</option>
 
                 @foreach ($subjects as $subject)
-                    <option value="{{ $subject->id }}" data-major="{{ $subject->major_id }}" data-credits="{{ $subject->credits }}" data-components="{{ json_encode($subject->creditComponents()) }}"
+                    <option value="{{ $subject->id }}" data-department="{{ $subject->major?->department_id }}" data-major="{{ $subject->major_id }}" data-credits="{{ $subject->credits }}" data-components="{{ json_encode($subject->creditComponents()) }}"
                         {{ old('subject_id', $schedule?->subject_id) == $subject->id ? 'selected' : '' }}>
                         {{ $subject->subject_code }} - {{ $subject->subject_name }}
                     </option>
@@ -193,6 +194,9 @@
     </form>
 </div>
 
+<style>
+    #scheduleForm option:disabled { color: #8993a1; }
+</style>
 <script>
     // KHUNG GIỜ HỌC THEO QUY ĐỊNH HUIT
     const timetableData = @json($periods);
@@ -206,9 +210,11 @@
     const scheduleForm = document.getElementById('scheduleForm');
     const roomSelect = document.getElementById('roomInput');
     const classSelect = document.getElementById('classSelect');
+    const teacherSelect = document.getElementById('teacherSelect');
     const subjectSelect = document.getElementById('subjectSelect');
     const componentNote = document.getElementById('componentNote');
     const existingSubject = @json($schedule?->subject_id);
+    const existingTeacher = @json($schedule?->teacher_id);
     const existingClass = @json($schedule?->class_id);
     const existingType = @json($schedule ? ($schedule->type ?: 'theory') : null);
     const existingCredits = @json($schedule?->component_credits);
@@ -225,9 +231,33 @@
     const endDate = document.getElementById('scheduleEndDate');
     const planSummary = document.getElementById('schedulePlanSummary');
     const offeringSemesters = @json($offeringSemesters);
+    const scheduledComponents = @json($components);
+    const bookings = @json($bookings);
+    const makeups = @json($makeups);
+    const conflictNote = document.getElementById('scheduleConflict');
+    const submitButton = scheduleForm.querySelector('button[type="submit"]');
+
+    function updateSubjects() {
+        const department = teacherSelect.selectedOptions[0]?.dataset.department;
+        let hasSubject = false;
+        for (const option of subjectSelect.options) {
+            if (!option.value) continue;
+            const previous = teacherSelect.value === String(existingTeacher) && option.value === String(existingSubject);
+            const sameDepartment = !!department && option.dataset.department === department;
+            option.disabled = option.hidden = !sameDepartment && !previous;
+            hasSubject ||= !option.disabled;
+        }
+        if (subjectSelect.selectedOptions[0]?.disabled) subjectSelect.value = '';
+        subjectSelect.disabled = !hasSubject;
+        subjectSelect.options[0].textContent = !teacherSelect.value ? 'Chọn giảng viên trước'
+            : hasSubject ? 'Chọn môn học' : 'Khoa của giảng viên chưa có môn học';
+        return department;
+    }
 
     function updateComponent() {
+        const department = updateSubjects();
         const subject = subjectSelect.selectedOptions[0];
+        const sameDepartment = !!department && subject?.dataset.department === department;
         const components = JSON.parse(subject?.dataset.components || '{}');
         const hasComponents = Object.keys(components).length > 0;
         const legacy = !hasComponents && String(existingSubject) === subject?.value && existingType;
@@ -237,7 +267,8 @@
             if (!option.value) continue;
             const sameMajor = !!subject?.dataset.major && option.dataset.major === subject.dataset.major;
             const existingPair = subject?.value === String(existingSubject) && option.dataset.class === String(existingClass);
-            option.disabled = !components[option.dataset.kind] || (!sameMajor && !existingPair);
+            option.disabled = !components[option.dataset.kind] || (!sameMajor && !existingPair)
+                || (!sameDepartment && !existingPair);
             option.hidden = option.disabled;
         }
         if (classSelect.selectedOptions[0]?.disabled) classSelect.value = '';
@@ -255,51 +286,172 @@
         componentNote.textContent = !subject?.value ? '' : !hasComponents && !legacy
             ? 'Môn chưa có cơ cấu tín chỉ. Mở Đào tạo → Môn học để cấu hình.'
             : kind ? `${kind === 'practice' ? 'Thực hành' : 'Lý thuyết'} · ${components[kind]} tín chỉ${legacy ? ' (theo lịch cũ)' : ''}` : '';
-        scheduleForm.querySelector('button[type="submit"]').disabled = !fields.class_id.value;
         const semester = offeringSemesters[`${fields.class_id.value}:${subjectSelect.value}`];
-        if (!fields.semester.value && semester) fields.semester.value = semester;
+        if (!fields.semester.value && semester && !duplicateReason(subject, chosen, semester)) {
+            fields.semester.value = semester;
+        }
+    }
+
+    function duplicateReason(subject, group, semester) {
+        if (!semester || !subject?.value || !group?.value) return '';
+        const prior = scheduledComponents.filter(row =>
+            String(row.subject_id) === subject.value && String(row.class_id) === group.dataset.class);
+        if (prior.some(row => row.semester !== semester)) return 'Khác học kỳ của lớp học phần';
+        if (prior.some(row => row.type === group.dataset.kind)) return 'Đã có lịch';
+        const credits = JSON.parse(subject.dataset.components || '{}')[group.dataset.kind];
+        const used = prior.reduce((sum, row) => sum + Number(row.component_credits), 0);
+        return used + Number(credits) > Number(subject.dataset.credits) ? 'Vượt tín chỉ' : '';
+    }
+
+    function mark(option, reason) {
+        if (!option || !option.value || option.hidden || !reason) return;
+        option.dataset.originalLabel = option.textContent.trim();
+        option.disabled = true;
+        option.textContent = option.dataset.originalLabel + ' — ' + reason;
+    }
+
+    function checkComponents() {
+        const subject = subjectSelect.selectedOptions[0];
+        const group = classSelect.selectedOptions[0];
+        for (const option of fields.semester.options) {
+            mark(option, duplicateReason(subject, group, option.value));
+        }
+        for (const option of classSelect.options) {
+            mark(option, duplicateReason(subject, option, fields.semester.value));
+        }
+        for (const option of subjectSelect.options) {
+            if (!option.value || option.hidden) continue;
+            const kinds = JSON.parse(option.dataset.components || '{}');
+            const groups = Array.from(classSelect.options).filter(item =>
+                item.dataset.major === option.dataset.major && kinds[item.dataset.kind]);
+            if (groups.length && groups.every(item => duplicateReason(option, item, fields.semester.value))) {
+                mark(option, 'Đã kín lịch lớp');
+            }
+        }
+        return duplicateReason(subject, group, fields.semester.value);
+    }
+
+    const datedSlots = new Map();
+    const weeklySlots = new Map();
+    for (const booking of bookings) {
+        const index = booking.starts_on ? datedSlots : weeklySlots;
+        for (const slot of booking.starts_on ? booking.sessions : [booking]) {
+            const key = slot.session_date || Number(booking.day_of_week);
+            if (!index.has(key)) index.set(key, []);
+            index.get(key).push({
+                teacher: String(booking.teacher_id), group: String(booking.class_id),
+                start: Number(slot.start_period), end: Number(slot.end_period),
+                room: slot.room.trim().toUpperCase(),
+            });
+        }
+    }
+
+    function buildPlan(day, start, end, total, excluded) {
+        const date = new Date(fields.starts_on.value + 'T00:00:00Z');
+        date.setUTCDate(date.getUTCDate() + (day - 2 - (date.getUTCDay() + 6) % 7 + 7) % 7);
+        const plan = [];
+        while (total > 0) {
+            const iso = date.toISOString().slice(0, 10);
+            if (!excluded.has(iso)) {
+                const count = Math.min(total, end - start + 1);
+                const replacement = makeups[iso];
+                plan.push(replacement || {session_date: iso, start_period: start, end_period: start + count - 1});
+                total -= count;
+            }
+            date.setUTCDate(date.getUTCDate() + 7);
+        }
+        return plan;
+    }
+
+    function busyResources(plan) {
+        const teachers = new Set(), classes = new Set(), rooms = new Set();
+        for (const lesson of plan) {
+            const day = (new Date(lesson.session_date).getUTCDay() + 6) % 7 + 2;
+            const slots = [...(datedSlots.get(lesson.session_date) || []), ...(weeklySlots.get(day) || [])];
+            for (const slot of slots) {
+                if (slot.start > lesson.end_period || slot.end < lesson.start_period) continue;
+                teachers.add(slot.teacher);
+                classes.add(slot.group);
+                rooms.add(slot.room);
+            }
+        }
+        return {teachers, classes, rooms};
     }
 
     function updatePlan() {
+        for (const option of scheduleForm.querySelectorAll('option[data-original-label]')) {
+            option.textContent = option.dataset.originalLabel;
+            delete option.dataset.originalLabel;
+            option.disabled = false;
+        }
+        updateComponent();
         for (const option of roomSelect.options) {
             option.disabled = typeSelect.value === 'practice' && !!option.value && !/^A1(?:0[1-9]|10)$/.test(option.value);
             option.hidden = option.disabled;
         }
         if (roomSelect.selectedOptions[0]?.disabled) roomSelect.value = '';
-
+        const duplicate = checkComponents();
         endDate.value = '';
         planSummary.textContent = '';
-        const maximumCredits = Number(fields.subject_id.selectedOptions[0]?.dataset.credits);
-        const credits = Number(fields.component_credits.value || maximumCredits);
-        if (!fields.class_id.value || !fields.starts_on.value || !credits || credits > maximumCredits) return;
+        conflictNote.hidden = !duplicate;
+        conflictNote.textContent = duplicate ? duplicate + ' trong học kỳ này. Chọn lớp hoặc học kỳ khác.' : '';
+        submitButton.disabled = !!duplicate || !fields.class_id.value;
 
-        const dayOfWeek = Number(fields.day_of_week.value);
         const start = Number(startSelect.value);
         const end = Number(endSelect.value);
-        const periods = timetableData[typeSelect.value];
-        const weekly = periods[start] && start <= end && periods[start].session === periods[end]?.session
-            ? end - start + 1 : 0;
-        if (!weekly) return;
+        const day = Number(fields.day_of_week.value);
+        const credits = Number(fields.component_credits.value);
+        if (!fields.starts_on.value || !start || end < start || !day) return;
 
         const excluded = new Set(fields.excluded_dates.value.split(/[\s,]+/));
-        const total = credits * (typeSelect.value === 'practice' ? 30 : 15);
-        let remaining = total;
-        let count = 0;
-        const date = new Date(fields.starts_on.value + 'T00:00:00Z');
-        while (remaining > 0) {
-            const day = date.toISOString().slice(0, 10);
-            if ((date.getUTCDay() + 6) % 7 + 2 === dayOfWeek && !excluded.has(day)) {
-                const lastPeriods = Math.min(remaining, weekly);
-                remaining -= lastPeriods;
-                count++;
-                if (remaining === 0) {
-                    endDate.value = day;
-                    planSummary.textContent = `${total} tiết · ${Math.ceil(total / weekly)} tuần theo định mức · ${count} buổi · Buổi cuối ${lastPeriods} tiết`;
-                }
+        const components = JSON.parse(subjectSelect.selectedOptions[0]?.dataset.components || '{}');
+        const classBookings = new Map();
+        for (const option of classSelect.options) {
+            if (option.disabled || !option.value) continue;
+            const kind = option.dataset.kind;
+            if (!classBookings.has(kind)) {
+                const hours = (components[kind] || credits) * (kind === 'practice' ? 30 : 15);
+                classBookings.set(kind, busyResources(buildPlan(day, start, end, hours, excluded)));
             }
-            date.setUTCDate(date.getUTCDate() + 1);
+            if (classBookings.get(kind).classes.has(option.dataset.class)) mark(option, 'Trùng lịch học');
+        }
+        if (!credits) return;
+        const total = credits * (typeSelect.value === 'practice' ? 30 : 15);
+        const plan = buildPlan(day, start, end, total, excluded);
+        const last = plan[plan.length - 1];
+        endDate.value = plan.reduce((latest, lesson) => lesson.session_date > latest ? lesson.session_date : latest, '');
+        planSummary.textContent = total + ' tiết · ' + plan.length + ' tuần theo định mức · ' + plan.length
+            + ' buổi · Buổi cuối ' + (last.end_period - last.start_period + 1) + ' tiết';
+        const busy = busyResources(plan);
+        for (const option of teacherSelect.options) {
+            if (busy.teachers.has(option.value)) mark(option, 'Trùng lịch dạy');
+        }
+        for (const option of roomSelect.options) {
+            if (busy.rooms.has(option.value)) mark(option, 'Phòng bận');
+        }
+        function conflict(resources) {
+            if (resources.teachers.has(teacherSelect.value)) return 'Giảng viên bận';
+            if (resources.classes.has(fields.class_id.value)) return 'Lớp bận';
+            if (resources.rooms.has(roomSelect.value)) return 'Phòng bận';
+            return '';
+        }
+        function checkSlot(option, weekday, first, final) {
+            const candidate = buildPlan(weekday, first, final, total, excluded);
+            mark(option, conflict(busyResources(candidate)));
+        }
+        for (const option of fields.day_of_week.options) checkSlot(option, Number(option.value), start, end);
+        for (const option of startSelect.options) {
+            const first = Number(option.value);
+            checkSlot(option, day, first, first === start ? end : first + 2);
+        }
+        for (const option of endSelect.options) checkSlot(option, day, start, Number(option.value));
+        if (!duplicate && conflict(busy)) {
+            conflictNote.hidden = false;
+            conflictNote.textContent = conflict(busy) + ' trong khung giờ đã chọn. Hãy đổi lựa chọn đang bị mờ.';
+            submitButton.disabled = true;
         }
     }
+
 
     function populateStartPeriods(selectedStart = null) {
         const type = typeSelect.value;
@@ -386,21 +538,13 @@
     });
 
     endSelect.addEventListener('change', updateTimeDisplay);
-    scheduleForm.addEventListener('input', updatePlan);
     scheduleForm.addEventListener('change', updatePlan);
-    for (const select of [classSelect, subjectSelect]) {
-        select.addEventListener('change', () => {
-            updateComponent();
-            updatePlan();
-        });
-    }
-
+    fields.excluded_dates.addEventListener('input', updatePlan);
     populateStartPeriods(@json((int) old('start_period', $schedule?->start_period ?? 1)));
     @if (old('end_period', $schedule?->end_period))
         endSelect.value = @json((int) old('end_period', $schedule?->end_period));
         updateTimeDisplay();
     @endif
-    updateComponent();
     updatePlan();
 </script>
 

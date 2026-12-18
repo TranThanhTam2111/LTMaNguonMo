@@ -54,13 +54,13 @@ class TeacherController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255|unique:users,email',
             'password' => 'required|string|min:8',
-            'teacher_code' => 'required|string|max:20|unique:teachers,teacher_code',
+            'teacher_code' => ['required', 'string', 'max:20', Teacher::CODE_RULE, 'unique:teachers,teacher_code'],
             'department_id' => 'required|exists:departments,id',
             'phone' => 'nullable|string|max:15',
             'gender' => 'nullable|in:Nam,Nữ,Khác',
             'date_of_birth' => 'nullable|date|before_or_equal:today',
             'address' => 'nullable|string|max:255',
-        ]);
+        ], ['teacher_code.regex' => Teacher::CODE_FORMAT_MESSAGE]);
 
         $role = DB::table('roles')->where('name', 'Teacher')->first();
 
@@ -119,6 +119,7 @@ class TeacherController extends Controller
                 'required',
                 'string',
                 'max:20',
+                Teacher::CODE_RULE,
                 Rule::unique('teachers', 'teacher_code')->ignore($teacher->id),
             ],
             'department_id' => 'required|exists:departments,id',
@@ -126,7 +127,7 @@ class TeacherController extends Controller
             'gender' => 'nullable|in:Nam,Nữ,Khác',
             'date_of_birth' => 'nullable|date|before_or_equal:today',
             'address' => 'nullable|string|max:255',
-        ]);
+        ], ['teacher_code.regex' => Teacher::CODE_FORMAT_MESSAGE]);
 
         DB::transaction(function () use ($validated, $teacher) {
             $teacher->user->update([

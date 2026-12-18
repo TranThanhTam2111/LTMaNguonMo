@@ -26,6 +26,7 @@
                 ['Điểm số', route('admin.grades.index'), request()->routeIs('admin.grades.*')],
             ],
             'Hệ thống' => [
+                ['Thông tin cá nhân', route('admin.profile'), request()->routeIs('admin.profile')],
                 ['Thông báo', route('admin.notices.index'), request()->routeIs('admin.notices.*')],
                 ['Tài khoản', route('admin.accounts.index'), request()->routeIs('admin.accounts.*')],
             ],

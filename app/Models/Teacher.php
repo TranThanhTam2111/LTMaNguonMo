@@ -13,6 +13,12 @@ class Teacher extends Model
 {
     use SoftDeletes;
 
+    public const CODE_PATTERN = 'GV[0-9]{2,18}';
+
+    public const CODE_RULE = 'regex:/\A'.self::CODE_PATTERN.'\z/';
+
+    public const CODE_FORMAT_MESSAGE = 'Mã giảng viên phải bắt đầu bằng GV, theo sau là ít nhất hai chữ số, ví dụ GV011.';
+
     protected $fillable = [
         'user_id',
         'department_id',

@@ -30,8 +30,12 @@ class ScheduleController extends Controller
 
         $filters = $request->validate([
             'keyword' => ['nullable', 'string', 'max:150'],
+            'status' => ['nullable', 'in:active,cancelled'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
         ]);
+        if (($filters['status'] ?? 'active') === 'cancelled') {
+            $query->cancelled();
+        }
         $keyword = $filters['keyword'] ?? '';
         $departmentId = $filters['department_id'] ?? null;
         $departments = Department::orderBy('department_name')->get(['id', 'department_name']);
@@ -72,18 +76,28 @@ class ScheduleController extends Controller
     {
         $teachers = Teacher::with('user')->get();
         $classes = SchoolClass::all();
-        $subjects = Subject::all();
+        $subjects = Subject::with('major')->get();
         $roomGroups = $this->roomGroups();
         $periods = TeachingPeriods::TIMES;
-        $offeringSemesters = CourseOffering::whereNotNull('registration_semester')
+        $offeringSemesters = CourseOffering::current()->where('status', '!=', CourseOffering::CANCELLED)
+            ->whereNotNull('registration_semester')
             ->get(['class_id', 'subject_id', 'registration_semester'])
             ->mapWithKeys(fn (CourseOffering $offering) => [
                 $offering->class_id.':'.$offering->subject_id => $offering->registration_semester,
             ]);
 
         $canSetDeadline = $schedule !== null && Schedule::whereKey($schedule->id)->opened()->exists();
+        $others = Schedule::query()->when($schedule, fn ($query) => $query->whereKeyNot($schedule->id));
+        $components = (clone $others)->whereNotNull('semester')
+            ->get(['class_id', 'subject_id', 'semester', 'type', 'component_credits']);
+        $bookings = $others->reservingResources()
+            ->with('sessions:id,schedule_id,session_date,start_period,end_period,room')
+            ->get(['id', 'class_id', 'teacher_id', 'day_of_week', 'start_period', 'end_period', 'room', 'starts_on']);
+        $makeups = $schedule?->sessions()->whereHas('approvedMakeup')->with('approvedMakeup')->get()
+            ->keyBy('approvedMakeup.original_date')->map->only(['session_date', 'start_period', 'end_period', 'room']) ?? [];
 
         return view('admin.schedules.form', compact(
+            'components', 'bookings', 'makeups',
             'schedule', 'canSetDeadline', 'teachers', 'classes', 'subjects', 'roomGroups', 'periods', 'offeringSemesters',
         ));
     }
@@ -93,7 +107,7 @@ class ScheduleController extends Controller
         $this->persist($request);
 
         return redirect()->route('admin.schedules.index')
-            ->with('success', 'Thêm lịch học thành công.');
+            ->with('success', 'Thêm lịch học thành công. Đã gửi thông báo cho giảng viên.');
     }
 
     public function show(Schedule $schedule)
@@ -119,6 +133,14 @@ class ScheduleController extends Controller
         try {
             DB::transaction(function () use ($schedule): void {
                 DB::table('schedule_days')->orderBy('day_of_week')->lockForUpdate()->get();
+                $schedule = Schedule::lockForUpdate()->findOrFail($schedule->id);
+                $pair = $schedule->only(['class_id', 'subject_id']);
+                if (! Schedule::where($pair)->whereKeyNot($schedule->id)->exists()
+                    && CourseOffering::current()->where($pair)->exists()) {
+                    throw ValidationException::withMessages([
+                        'schedule' => 'Đây là lịch cuối của lớp học phần. Hãy chọn Hủy lớp trong Xét mở lớp học phần để hủy cả lịch và lớp.',
+                    ]);
+                }
                 if ($schedule->sessions()->whereHas('approvedMakeup')->exists()) {
                     throw ValidationException::withMessages(['schedule' => 'Không thể xóa lịch có buổi dạy bù đã duyệt.']);
                 }
@@ -164,13 +186,22 @@ class ScheduleController extends Controller
             'excluded_dates' => 'nullable|string|max:1500',
             'second' => ['prohibited'],
         ]);
+        $sameAssignment = $schedule !== null
+            && (int) $schedule->teacher_id === (int) $data['teacher_id']
+            && (int) $schedule->subject_id === (int) $data['subject_id']
+            && (int) $schedule->class_id === (int) $data['class_id'];
+        $subject = Subject::with('major')->findOrFail($data['subject_id']);
+        $teacherDepartment = Teacher::findOrFail($data['teacher_id'])->department_id;
+        if (! $sameAssignment && (int) $subject->major?->department_id !== (int) $teacherDepartment) {
+            throw ValidationException::withMessages(['subject_id' => 'Giảng viên phải thuộc khoa quản lý ngành của môn học.']);
+        }
+
         $data['room'] = Str::upper(trim($data['room']));
         if (! $planned) {
             $this->saveSchedule(Arr::except($data, ['semester', 'starts_on', 'component_credits', 'excluded_dates', 'second']), $schedule);
             return;
         }
 
-        $subject = Subject::findOrFail($data['subject_id']);
         $class = SchoolClass::findOrFail($data['class_id']);
         $existingPair = $schedule !== null && (int) $schedule->subject_id === (int) $subject->id
             && (int) $schedule->class_id === (int) $class->id;
@@ -200,7 +231,7 @@ class ScheduleController extends Controller
             'total_periods' => $credits * ($data['type'] === 'practice' ? 30 : 15),
             'excluded_dates' => array_values(array_unique($excluded)),
         ]);
-        app(SchedulePlan::class)->save($schedule ?? new Schedule, $values);
+        app(SchedulePlan::class)->save($schedule, $values);
     }
 
     private function validateSlot(array $slot, string $type): array
@@ -233,6 +264,10 @@ class ScheduleController extends Controller
 
         DB::transaction(function () use ($data, $schedule): void {
             DB::table('schedule_days')->where('day_of_week', $data['day_of_week'])->lockForUpdate()->first();
+            if ($schedule) {
+                $schedule = Schedule::lockForUpdate()->findOrFail($schedule->id);
+                SchedulePlan::checkAssignment($schedule, $data);
+            }
             $this->checkConflicts($data, $schedule?->id);
             ($schedule ?? new Schedule)->fill($data)->save();
         }, 3);
@@ -253,7 +288,7 @@ class ScheduleController extends Controller
 
     private function checkConflicts(array $data, ?int $ignoreId = null): void
     {
-        $query = Schedule::where('day_of_week', $data['day_of_week'])
+        $query = Schedule::reservingResources()->where('day_of_week', $data['day_of_week'])
             ->where(function ($overlap) use ($data): void {
                 $overlap->where(fn ($periods) => $periods->where('start_period', '<=', $data['end_period'])
                     ->where('end_period', '>=', $data['start_period']))

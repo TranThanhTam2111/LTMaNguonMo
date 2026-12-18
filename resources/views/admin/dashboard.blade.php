@@ -2,10 +2,10 @@
 @section('title', 'Tổng quan')
 
 @section('content')
-    <section class="intro">
+    <a class="intro" href="{{ route('admin.profile') }}" aria-label="Xem thông tin cá nhân">
         <h2>Xin chào, {{ auth()->user()->name }}</h2>
         <p>Tổng quan hệ thống quản lý sinh viên</p>
-    </section>
+    </a>
 
     <div class="metrics">
         <a class="panel metric" href="{{ url('/admin/students') }}">

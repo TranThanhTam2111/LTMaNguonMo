@@ -42,7 +42,7 @@ class ScheduleRecordsController extends Controller
             $mode === 'day' ? $reference : $weekStart,
             $mode === 'day' ? $reference : $weekStart->addDays(6),
         );
-        $offeringStatuses = CourseOffering::whereIn('class_id', $schedules->pluck('class_id'))
+        $offeringStatuses = CourseOffering::current()->whereIn('class_id', $schedules->pluck('class_id'))
             ->whereIn('subject_id', $schedules->pluck('subject_id'))
             ->get()->keyBy(fn (CourseOffering $offering) => $offering->class_id.':'.$offering->subject_id)
             ->map->status;
@@ -63,12 +63,13 @@ class ScheduleRecordsController extends Controller
         $students = $this->roster($schedule);
         $session = $sessions->get($date);
         $validDate = $this->matchesSchedule($date, $schedule, $session);
+        $offering = $this->gradeOffering($schedule)->firstOrFail();
         $records = StudentAttendance::whereIn('student_id', $students->modelKeys())
+            ->where(fn ($query) => $query->where('course_offering_id', $offering->id)->orWhereNull('course_offering_id'))
             ->where('subject_id', $schedule->subject_id)
             ->where('start_period', $session?->start_period ?? $schedule->start_period)->where('session_date', $date)
             ->get()->keyBy('student_id');
 
-        $offering = $this->gradeOffering($schedule)->firstOrFail();
         $warnings = AcademicPolicy::absenceWarnings($students->modelKeys(), $schedule->subject_id, $offering->id)->keyBy('student_id');
         $exclusions = DB::table('exam_exclusions')->where('course_offering_id', $offering->id)->pluck('student_id')->flip();
 
@@ -307,6 +308,7 @@ class ScheduleRecordsController extends Controller
     private function persistGrades(Request $request, Schedule $schedule, array $data, array $baseline): void
     {
         DB::transaction(function () use ($schedule, $data, $request, $baseline): void {
+            $schedule = Schedule::lockForUpdate()->findOrFail($schedule->id);
             $offering = $this->gradeOffering($schedule)->lockForUpdate()->firstOrFail();
             abort_unless($offering->status === CourseOffering::OPENED, 409, 'Lớp học phần chưa được duyệt mở.');
             $studentIds = $this->roster($schedule)->modelKeys();
@@ -358,7 +360,8 @@ class ScheduleRecordsController extends Controller
             ->whereHas('user', fn ($query) => $query->whereHas('role', fn ($role) => $role->where('name', 'Student')))
             ->whereHas('enrollments', fn ($query) => $query->active()->where('subject_id', $schedule->subject_id)
                 ->where(fn ($enrollment) => $enrollment
-                    ->whereHas('courseOffering', fn ($offering) => $offering->where('class_id', $schedule->class_id))
+                    ->whereHas('courseOffering', fn ($offering) => $offering->current()
+                        ->where('status', CourseOffering::OPENED)->where('class_id', $schedule->class_id))
                     ->orWhere(fn ($legacy) => $legacy->whereNull('course_offering_id')
                         ->where('students.class_id', $schedule->class_id))))
             ->orderBy('student_code')->get();
@@ -373,7 +376,7 @@ class ScheduleRecordsController extends Controller
 
     private function gradeOffering(Schedule $schedule): Builder
     {
-        return CourseOffering::where('class_id', $schedule->class_id)->where('subject_id', $schedule->subject_id);
+        return CourseOffering::current()->where('class_id', $schedule->class_id)->where('subject_id', $schedule->subject_id);
     }
 
     private function authorizeSchedule(Request $request, Schedule $schedule): void

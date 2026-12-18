@@ -4,6 +4,7 @@
 @section('content')
     @include('shared.flash')
     <section class="card card-body">
+        <h2 class="h5">Gửi thông báo cho lớp</h2>
         @if ($offerings->isEmpty())
             <p class="text-secondary mb-0">Bạn chưa có lớp học phần đã duyệt mở để gửi thông báo.</p>
         @else

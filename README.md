@@ -71,7 +71,7 @@ DB_USERNAME=root
 DB_PASSWORD=
 ```
 
-Điền tài khoản, mật khẩu và cổng MySQL theo máy của bạn. Sau khi lưu `.env`, chạy `php artisan config:clear` rồi tiếp tục mục 5. **Không cần chạy `php artisan migrate --seed`** sau khi đã nhập SQL.
+Điền tài khoản, mật khẩu và cổng MySQL theo máy của bạn. Sau khi lưu `.env`, chạy `php artisan config:clear` rồi chạy `php artisan migrate` để áp dụng các cập nhật cấu trúc cơ sở dữ liệu. Dữ liệu đã có trong file SQL.
 
 ## 5. Chạy website
 

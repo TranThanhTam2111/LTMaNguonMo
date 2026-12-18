@@ -15,6 +15,7 @@ class MakeupController extends Controller
     public function index(): View
     {
         $requests = MakeupRequest::with(['teacher.user', 'session.schedule.subject', 'session.schedule.schoolClass'])
+            ->whereHas('session.schedule')
             ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
             ->latest('id')->paginate(15);
 

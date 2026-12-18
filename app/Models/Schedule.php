@@ -12,6 +12,17 @@ use Carbon\CarbonImmutable;
 
 class Schedule extends Model
 {
+    protected static function booted(): void
+    {
+        static::addGlobalScope('active', fn (Builder $query) => $query->whereNull('schedules.cancelled_at'));
+    }
+
+    #[Scope]
+    protected function cancelled(Builder $query): void
+    {
+        $query->withoutGlobalScope('active')->whereNotNull('schedules.cancelled_at');
+    }
+
     #[Scope]
     protected function opened(Builder $query): void
     {
@@ -19,6 +30,15 @@ class Schedule extends Model
             ->whereColumn('course_offerings.class_id', 'schedules.class_id')
             ->whereColumn('course_offerings.subject_id', 'schedules.subject_id')
             ->where('course_offerings.status', CourseOffering::OPENED));
+    }
+
+    #[Scope]
+    protected function reservingResources(Builder $query): void
+    {
+        $query->whereNotExists(CourseOffering::current()->selectRaw('1')
+            ->whereColumn('course_offerings.class_id', 'schedules.class_id')
+            ->whereColumn('course_offerings.subject_id', 'schedules.subject_id')
+            ->where('course_offerings.status', CourseOffering::CANCELLED));
     }
 
     #[Scope]
@@ -41,7 +61,7 @@ class Schedule extends Model
             ->whereColumn('student_enrollments.subject_id', 'schedules.subject_id')
             ->where(fn (Builder $enrollment) => $enrollment
                 ->whereHas('courseOffering', fn (Builder $offering) => $offering
-                    ->whereColumn('course_offerings.class_id', 'schedules.class_id'))
+                    ->current()->whereColumn('course_offerings.class_id', 'schedules.class_id'))
                 ->orWhere(fn (Builder $legacy) => $legacy->whereNull('course_offering_id')
                     ->where('schedules.class_id', $student->class_id))));
     }
@@ -68,6 +88,11 @@ class Schedule extends Model
     protected function casts(): array
     {
         return ['excluded_dates' => 'array'];
+    }
+
+    public function firstSession(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(ScheduleSession::class)->oldestOfMany('session_date');
     }
 
     public function sessions(): HasMany

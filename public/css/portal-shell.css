@@ -92,6 +92,9 @@ body {
     background: white;
 }
 .portal-shell .intro { background: var(--portal-tint); border-color: #bfdbfe; }
+.portal-shell a.intro { display: block; color: inherit; text-decoration: none; }
+.portal-shell a.intro:hover { border-color: var(--blue); }
+.portal-shell a.intro:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
 .portal-shell .intro h2 { font-size: clamp(1.25rem, 3vw, 1.6rem); font-weight: 700; }
 .portal-shell .intro p:last-child, .portal-shell .panel p:last-child { margin-bottom: 0; }
 .portal-shell .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: 1rem; }

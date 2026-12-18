@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\CourseOffering;
 use App\Models\Schedule;
+use App\Models\SchoolClass;
+use App\Notifications\TeachingScheduleCreated;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -32,20 +35,38 @@ class SchedulePlan
         return $rows;
     }
 
-    public function save(Schedule $schedule, array $data): void
+    public static function checkAssignment(Schedule $schedule, array $data): void
+    {
+        if (((int) $data['class_id'] !== (int) $schedule->class_id
+            || (int) $data['subject_id'] !== (int) $schedule->subject_id)
+            && CourseOffering::current()->where($schedule->only(['class_id', 'subject_id']))->exists()) {
+            throw ValidationException::withMessages([
+                'class_id' => 'Lịch đã gắn với lớp học phần. Hãy hủy lớp trước khi đổi lớp hoặc môn.',
+            ]);
+        }
+    }
+
+    public function save(?Schedule $schedule, array $data): void
     {
         $slot = Arr::only($data, self::SLOT_FIELDS);
         $sessions = self::generate($slot, $data['type'], $data['starts_on'], $data['total_periods'], $data['excluded_dates']);
         DB::transaction(function () use ($schedule, $data, $sessions): void {
             DB::table('schedule_days')->orderBy('day_of_week')->lockForUpdate()->get();
-            if ($schedule->exists) {
+            $isNew = $schedule === null;
+            if ($isNew) {
+                $schedule = new Schedule;
+            } else {
                 $schedule = Schedule::whereKey($schedule->id)->lockForUpdate()->firstOrFail();
+                self::checkAssignment($schedule, $data);
                 $sessions = $this->preserveMakeups($schedule, $data, $sessions);
             }
             $data['ends_on'] = $sessions[array_key_last($sessions)]['session_date'];
             $components = Schedule::where('class_id', $data['class_id'])->where('subject_id', $data['subject_id'])
-                ->where('semester', $data['semester'])->when($schedule->exists, fn ($query) => $query->whereKeyNot($schedule->id))
-                ->get(['type', 'component_credits']);
+                ->when($schedule->exists, fn ($query) => $query->whereKeyNot($schedule->id))
+                ->whereNotNull('semester')->get(['type', 'component_credits', 'semester']);
+            if ($components->contains(fn ($row) => $row->semester !== $data['semester'])) {
+                throw ValidationException::withMessages(['semester' => 'Các phần học của cùng lớp học phần phải cùng học kỳ.']);
+            }
             if ($components->contains('type', $data['type'])) {
                 throw ValidationException::withMessages(['type' => 'Lớp đã có lịch cho phần học này trong học kỳ. Hãy chỉnh sửa lịch đó.']);
             }
@@ -55,13 +76,15 @@ class SchedulePlan
             }
             $existing = $schedule->sessions()->get()->keyBy('session_date');
             $booked = DB::table('schedule_sessions as session')->join('schedules as schedule', 'schedule.id', '=', 'session.schedule_id')
+                ->whereIn('session.schedule_id', Schedule::reservingResources()->select('schedules.id'))
                 ->whereBetween('session.session_date', [$sessions[0]['session_date'], $data['ends_on']])
                 ->when($schedule->exists, fn ($query) => $query->where('schedule.id', '!=', $schedule->id))
                 ->where(fn ($query) => $query->where('schedule.teacher_id', $data['teacher_id'])
                     ->orWhere('schedule.class_id', $data['class_id'])
                     ->orWhereIn('session.room', array_unique(array_column($sessions, 'room'))))
                 ->get(['session.*', 'schedule.teacher_id', 'schedule.class_id'])->groupBy('session_date');
-            $legacy = Schedule::whereNull('starts_on')->when($schedule->exists, fn ($query) => $query->whereKeyNot($schedule->id))
+            $legacy = Schedule::reservingResources()->whereNull('starts_on')
+                ->when($schedule->exists, fn ($query) => $query->whereKeyNot($schedule->id))
                 ->get()->groupBy('day_of_week');
             foreach ($sessions as $session) {
                 $this->checkConflicts($session, $data, $booked->get($session['session_date'], collect()));
@@ -85,6 +108,18 @@ class SchedulePlan
                 }
             }
 
+            SchoolClass::lockForUpdate()->findOrFail($data['class_id']);
+            $pair = Arr::only($data, ['class_id', 'subject_id']);
+            $previous = CourseOffering::current()->where($pair)->lockForUpdate()->first();
+            if ($previous?->status === CourseOffering::CANCELLED) {
+                $previous->forceFill(['is_current' => null])->save();
+                (new CourseOffering($pair))->forceFill(['registration_semester' => $data['semester']])->save();
+            } elseif ($previous && $previous->registration_semester !== $data['semester']) {
+                if ($previous->registration_semester !== null && $previous->occupied()->exists()) {
+                    throw ValidationException::withMessages(['semester' => 'Không thể đổi học kỳ khi đã có sinh viên đăng ký.']);
+                }
+                $previous->forceFill(['registration_semester' => $data['semester']])->save();
+            }
             $schedule->fill($data)->save();
             $schedule->secondSlot()->delete();
 
@@ -94,6 +129,11 @@ class SchedulePlan
                     fn ($row) => $row + ['schedule_id' => $schedule->id],
                     $batch,
                 ), ['schedule_id', 'session_date'], self::SLOT_FIELDS);
+            }
+
+            if ($isNew || $schedule->wasChanged('teacher_id')) {
+                $schedule->load(['teacher.user', 'schoolClass', 'subject']);
+                $schedule->teacher->user->notify(new TeachingScheduleCreated($schedule, $sessions[0]));
             }
         }, 3);
     }

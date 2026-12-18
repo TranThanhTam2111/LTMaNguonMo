@@ -146,7 +146,7 @@ class MakeupScheduling
                 ->orWhere(fn (Builder $legacy) => $legacy->whereNull('course_offering_id')
                     ->where('subject_id', $offering->subject_id)
                     ->whereHas('student', fn (Builder $student) => $student->where('class_id', $offering->class_id))));
-        $busy = Schedule::query()->where(fn (Builder $query) => $query
+        $busy = Schedule::reservingResources()->where(fn (Builder $query) => $query
             ->where('teacher_id', $schedule->teacher_id)
             ->orWhere('class_id', $schedule->class_id)
             ->orWhereRaw('UPPER(TRIM(room)) = ?', [strtoupper(trim($room))])

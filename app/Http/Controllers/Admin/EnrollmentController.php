@@ -29,7 +29,7 @@ class EnrollmentController extends Controller
         $keyword = $filters['keyword'] ?? '';
         $departmentId = $filters['department_id'] ?? null;
         $departments = Department::orderBy('department_name')->get();
-        $pairs = DB::table('schedules')->select('class_id', 'subject_id')
+        $pairs = DB::table('schedules')->whereNull('cancelled_at')->select('class_id', 'subject_id')
             ->union(DB::table('course_offerings')->select('class_id', 'subject_id'));
         $counts = StudentEnrollment::query()->active()->selectRaw('course_offering_id, COUNT(*) AS registered')
             ->whereNotNull('course_offering_id')->groupBy('course_offering_id');
@@ -47,7 +47,12 @@ class EnrollmentController extends Controller
                 'classes.department_id', 'departments.department_name', 'offerings.capacity',
                 'offerings.registration_semester')
             ->selectRaw('COALESCE(offerings.status, ?) AS status, COALESCE(counts.registered, 0) AS registered', [CourseOffering::COLLECTING])
-            ->selectRaw('EXISTS (SELECT 1 FROM schedules WHERE schedules.class_id = pairs.class_id AND schedules.subject_id = pairs.subject_id) AS has_schedule')
+            ->selectRaw('(SELECT MAX(schedules.id) FROM schedules WHERE schedules.cancelled_at IS NULL
+                AND schedules.class_id = pairs.class_id AND schedules.subject_id = pairs.subject_id
+                AND (offerings.id IS NULL OR offerings.is_current = 1)) AS schedule_id')
+            ->selectRaw('(SELECT MAX(semester) FROM schedules WHERE schedules.cancelled_at IS NULL
+                AND schedules.class_id = pairs.class_id AND schedules.subject_id = pairs.subject_id
+                AND (offerings.id IS NULL OR offerings.is_current = 1)) AS schedule_semester')
             ->when($departmentId !== null, fn ($query) => $query->where('classes.department_id', $departmentId))
             ->when(
                 $status !== null,
@@ -67,16 +72,21 @@ class EnrollmentController extends Controller
         $data = $request->validate([
             'capacity' => ['present', 'nullable', 'integer', 'between:1,10000'],
             'registration_semester' => ['sometimes', 'required', 'string', 'max:50'],
+            'schedule_id' => ['sometimes', 'integer', 'min:0'],
         ], ['capacity.gte' => 'Số chỗ tối đa phải lớn hơn hoặc bằng sĩ số tối thiểu.']);
-        $queue->configure($schoolClass->id, $subject->id, isset($data['capacity']) ? (int) $data['capacity'] : null, $data['registration_semester'] ?? null);
+        $queue->configure($schoolClass->id, $subject->id, isset($data['capacity']) ? (int) $data['capacity'] : null,
+            $data['registration_semester'] ?? null, $data['schedule_id'] ?? null);
 
         return back()->with('success', 'Đã lưu sĩ số lớp học phần.');
     }
 
     public function decision(Request $request, SchoolClass $schoolClass, Subject $subject, EnrollmentQueue $queue): RedirectResponse
     {
-        $data = $request->validate(['status' => ['required', Rule::in([CourseOffering::OPENED, CourseOffering::CANCELLED])]]);
-        $queue->decide($schoolClass->id, $subject->id, $data['status']);
+        $data = $request->validate([
+            'status' => ['required', Rule::in([CourseOffering::OPENED, CourseOffering::CANCELLED])],
+            'schedule_id' => ['sometimes', 'integer', 'min:0'],
+        ]);
+        $queue->decide($schoolClass->id, $subject->id, $data['status'], $data['schedule_id'] ?? null);
 
         return back()->with('success', $data['status'] === CourseOffering::OPENED ? 'Đã duyệt mở lớp học phần.' : 'Đã hủy lớp học phần.');
     }

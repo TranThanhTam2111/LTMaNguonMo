@@ -19,7 +19,8 @@ class EnrollmentQueue
             $student = Student::query()->lockForUpdate()->findOrFail($student->id);
             $class ??= $student->class_id;
             SchoolClass::query()->lockForUpdate()->findOrFail($class);
-            abort_unless(Schedule::availableTo($student)->where('class_id', $class)->where('subject_id', $subject)->exists(), 404);
+            abort_unless(Schedule::withoutGlobalScope('active')->availableTo($student)
+                ->where('class_id', $class)->where('subject_id', $subject)->exists(), 404);
             $offering = $this->lockOffering($class, $subject);
             if ($offering->status === CourseOffering::CANCELLED) {
                 throw ValidationException::withMessages(['enrollment' => 'Lớp học phần đã hủy.']);
@@ -77,9 +78,16 @@ class EnrollmentQueue
         }, 3);
     }
 
-    public function configure(int $class, int $subject, ?int $capacity, ?string $semester = null): void
+    public function configure(int $class, int $subject, ?int $capacity, ?string $semester = null, ?int $scheduleId = null): void
     {
-        DB::transaction(function () use ($class, $subject, $capacity, $semester): void {
+        DB::transaction(function () use ($class, $subject, $capacity, $semester, $scheduleId): void {
+            DB::table('schedule_days')->orderBy('day_of_week')->sharedLock()->get();
+            $this->checkSchedule($class, $subject, $scheduleId);
+            $planned = Schedule::where('class_id', $class)->where('subject_id', $subject)->max('semester');
+            if ($planned !== null && $semester !== null && $semester !== $planned) {
+                throw ValidationException::withMessages(['registration_semester' => 'Học kỳ phải khớp với lịch giảng dạy.']);
+            }
+            $semester = $planned ?? $semester;
             $offering = $this->lockOffering($class, $subject);
             if ($offering->status === CourseOffering::CANCELLED) {
                 throw ValidationException::withMessages(['status' => 'Lớp đã hủy.']);
@@ -105,11 +113,12 @@ class EnrollmentQueue
                 ->where('status', '!=', CourseOffering::CANCELLED)
                 ->whereRaw('COALESCE(registration_semester, ?) = ?', [$defaultSemester, $semester]));
         $registeredOfferings = $registered->select('course_offering_id');
-        $slots = DB::table('schedules')->whereNull('starts_on')
+        $slots = DB::table('schedules')->whereNull('cancelled_at')->whereNull('starts_on')
             ->select('class_id', 'subject_id', 'day_of_week', 'start_period', 'end_period')
             ->selectRaw('NULL AS session_date')
             ->unionAll(DB::table('schedule_sessions as session')
                 ->join('schedules', 'schedules.id', '=', 'session.schedule_id')
+                ->whereNull('schedules.cancelled_at')
                 ->select('schedules.class_id', 'schedules.subject_id', 'session.day_of_week',
                     'session.start_period', 'session.end_period', 'session.session_date'));
         $conflict = DB::query()->fromSub(clone $slots, 'registered_schedule')
@@ -133,10 +142,24 @@ class EnrollmentQueue
         }
     }
 
-    public function decide(int $class, int $subject, string $status): void
+    private function checkSchedule(int $class, int $subject, ?int $scheduleId): void
     {
-        DB::transaction(function () use ($class, $subject, $status): void {
+        if ($scheduleId !== null && $scheduleId !== (int) Schedule::where('class_id', $class)
+            ->where('subject_id', $subject)->max('id')) {
+            throw ValidationException::withMessages(['status' => 'Lịch lớp đã thay đổi. Vui lòng tải lại trang.']);
+        }
+    }
+
+    public function decide(int $class, int $subject, string $status, ?int $scheduleId = null): void
+    {
+        DB::transaction(function () use ($class, $subject, $status, $scheduleId): void {
+            DB::table('schedule_days')->orderBy('day_of_week')->lockForUpdate()->get();
+            $this->checkSchedule($class, $subject, $scheduleId);
             $offering = $this->lockOffering($class, $subject);
+            if ($status === CourseOffering::CANCELLED) {
+                Schedule::where('class_id', $class)->where('subject_id', $subject)
+                    ->update(['cancelled_at' => now()]);
+            }
             if ($status === CourseOffering::OPENED) {
                 if ($offering->status !== CourseOffering::COLLECTING || ! $this->hasSchedule($class, $subject)) {
                     throw ValidationException::withMessages(['status' => 'Lớp không còn ở trạng thái có thể duyệt mở.']);
@@ -153,14 +176,18 @@ class EnrollmentQueue
     private function lockOffering(int $class, int $subject): CourseOffering
     {
         SchoolClass::query()->lockForUpdate()->findOrFail($class);
-        $offering = CourseOffering::where('class_id', $class)->where('subject_id', $subject)->first();
+        $offering = CourseOffering::current()->where('class_id', $class)->where('subject_id', $subject)->first();
         if ($offering !== null) {
             return $offering;
         }
 
         abort_unless($this->hasSchedule($class, $subject), 404);
 
-        return CourseOffering::create(['class_id' => $class, 'subject_id' => $subject]);
+        $offering = new CourseOffering(['class_id' => $class, 'subject_id' => $subject]);
+        $offering->registration_semester = Schedule::where('class_id', $class)->where('subject_id', $subject)->max('semester');
+        $offering->save();
+
+        return $offering;
     }
 
     private function hasSchedule(int $class, int $subject): bool

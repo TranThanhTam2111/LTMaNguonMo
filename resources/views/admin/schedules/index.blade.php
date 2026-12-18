@@ -30,7 +30,7 @@
         <form action="{{ route('admin.schedules.index') }}"
               method="GET" class="row g-2 mb-3">
 
-            <div class="col-md-4">
+            <div class="col-md-3">
                 <input type="text" name="keyword"
                        class="form-control"
                        value="{{ request('keyword') }}"
@@ -48,7 +48,7 @@
                 </select>
             </div>
 
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <select name="day_of_week" class="form-select">
                     <option value="">-- Tất cả các thứ --</option>
 
@@ -61,6 +61,12 @@
                 </select>
             </div>
 
+            <div class="col-md-2">
+                <select name="status" class="form-select" aria-label="Trạng thái lịch">
+                    <option value="active">Lịch hiện tại</option>
+                    <option value="cancelled" @selected(request('status') === 'cancelled')>Lịch đã hủy</option>
+                </select>
+            </div>
             <div class="col-md-2 d-flex gap-1">
                 <button type="submit" class="btn btn-primary flex-fill">
                     Lọc
@@ -154,6 +160,9 @@
                             </td>
 
                             <td class="text-center">
+                                @if ($item->cancelled_at)
+                                    <span class="badge bg-secondary">Đã hủy</span>
+                                @else
                                 <div class="d-flex justify-content-center gap-1">
 
                                     {{-- NÚT SỬA --}}
@@ -177,6 +186,7 @@
                                     </form>
 
                                 </div>
+                                @endif
                             </td>
                         </tr>
 

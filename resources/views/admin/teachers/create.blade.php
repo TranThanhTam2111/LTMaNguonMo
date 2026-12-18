@@ -31,6 +31,7 @@
                     <input type="text" name="teacher_code"
                            class="form-control"
                            value="{{ old('teacher_code') }}"
+                           pattern="{{ \App\Models\Teacher::CODE_PATTERN }}" maxlength="20"
                            placeholder="Ví dụ: GV011" required>
                 </div>
 

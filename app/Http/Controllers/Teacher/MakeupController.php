@@ -24,6 +24,7 @@ class MakeupController extends Controller
         ]);
         $now = CarbonImmutable::now('Asia/Ho_Chi_Minh');
         $requests = MakeupRequest::where('teacher_id', $teacher->id)
+            ->whereHas('session.schedule')
             ->with('session.schedule.subject')->latest('id')->paginate(10)->withQueryString();
         $upcoming = ScheduleSession::whereHas('schedule', fn ($schedule) => $schedule->opened()->where('teacher_id', $teacher->id))
             ->whereNotIn('id', MakeupRequest::whereIn('status', ['pending', 'approved'])->select('schedule_session_id'))

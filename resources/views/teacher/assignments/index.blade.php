@@ -1,5 +1,5 @@
 @extends('teacher.layout')
-@section('title', 'Lớp học và môn học phụ trách')
+@section('title', 'Lớp phụ trách và môn theo khoa')
 
 @section('content')
     {{-- Danh sách lớp học --}}
@@ -44,13 +44,13 @@
     {{-- Danh sách môn học --}}
     <div class="card shadow-sm border-0">
         <div class="card-header bg-white py-3">
-            <h5 class="mb-0">Danh sách môn học được phân công</h5>
+            <h5 class="mb-0">Môn có thể giảng dạy theo khoa</h5>
         </div>
 
         <div class="card-body">
             @if($subjects->isEmpty())
                 <div class="alert alert-info mb-0">
-                    Hiện chưa có môn học được phân công.
+                    Khoa của giảng viên chưa có môn học.
                 </div>
             @else
                 <div class="table-responsive">

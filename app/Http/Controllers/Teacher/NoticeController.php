@@ -17,7 +17,6 @@ class NoticeController extends Controller
     {
         $offerings = $this->assignedOfferings($request)->with(['subject', 'schoolClass'])
             ->orderBy('class_id')->orderBy('subject_id')->get();
-
         return view('teacher.notices.create', compact('offerings'));
     }
 

@@ -22,10 +22,12 @@ class UpdatePersonalProfileRequest extends FormRequest
             'gender' => ['present', 'nullable', 'in:Nam,Nữ,Khác'],
             'date_of_birth' => ['present', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'address' => ['present', 'nullable', 'string', 'max:255'],
+            'role' => ['missing'],
+            'role_id' => ['missing'],
         ];
     }
 
-    public function saveProfile(Model $profile): void
+    public function saveProfile(?Model $profile = null): void
     {
         $data = $this->validated();
         $photo = $this->file('photo');
@@ -42,8 +44,13 @@ class UpdatePersonalProfileRequest extends FormRequest
                 if ($path !== null) {
                     $user->profile_photo_path = $path;
                 }
+                $details = Arr::only($data, ['phone', 'gender', 'date_of_birth', 'address']);
+                if ($profile === null) {
+                    $user->forceFill($details);
+                }
+
                 $user->save();
-                $profile->update(Arr::except($data, ['name', 'photo']));
+                $profile?->update($details);
 
                 return $previous;
             });
